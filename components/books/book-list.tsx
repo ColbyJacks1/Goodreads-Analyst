@@ -54,7 +54,8 @@ export function BookList({
     // Rating filter
     if (filterRating !== 'all') {
       const rating = parseInt(filterRating);
-      result = result.filter(book => book.myRating === rating);
+      // Quarter-star ratings (Readwise) fall under the nearest whole star
+      result = result.filter(book => book.myRating != null && Math.max(1, Math.round(book.myRating)) === rating);
     }
     
     // Sort

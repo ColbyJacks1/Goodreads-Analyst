@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateStats, calculateYearStats, getYearsWithData } from '@/lib/stats';
+import { calculateStats, calculateYearStats, getYearsWithData, ratingBuckets } from '@/lib/stats';
 import { loadFixtureBooks } from './helpers';
 
 describe('stats', () => {
@@ -40,5 +40,57 @@ describe('stats', () => {
     expect(stats.totalPages).toBeLessThan(all);
     expect(stats.booksRead).toBe(30);
     expect(stats.booksWithRatings).toBe(29);
+  });
+});
+
+describe('ratingBuckets', () => {
+  it('keeps five whole-star buckets when every rating is whole', () => {
+    expect(ratingBuckets([5, 4, 4, 1])).toEqual([
+      { rating: 1, count: 1 },
+      { rating: 2, count: 0 },
+      { rating: 3, count: 0 },
+      { rating: 4, count: 2 },
+      { rating: 5, count: 1 },
+    ]);
+    expect(ratingBuckets([])).toHaveLength(5);
+  });
+
+  it('uses half stars when any rating is fractional', () => {
+    const buckets = ratingBuckets([3.75, 4.25, 4, 3.5, 5]);
+    expect(buckets.map(b => b.rating)).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
+    // 3.75 rounds up to 4, 4.25 rounds up to 4.5
+    expect(buckets.find(b => b.rating === 4)!.count).toBe(2);
+    expect(buckets.find(b => b.rating === 4.5)!.count).toBe(1);
+    expect(buckets.find(b => b.rating === 3.5)!.count).toBe(1);
+  });
+
+  it('adds a half-star bucket only when something lands there', () => {
+    expect(ratingBuckets([0.25, 4])[0]).toEqual({ rating: 0.5, count: 1 });
+  });
+});
+
+describe('reading pace with start dates', () => {
+  it('measures from the start date when a book has one', () => {
+    const base = loadFixtureBooks().filter(b => b.exclusiveShelf === 'read').slice(0, 3);
+    const books = base.map((b, i) => ({ ...b, dateAdded: '2020-01-01', dateStarted: `2024-0${i + 1}-01`, dateRead: `2024-0${i + 1}-11` }));
+    const stats = calculateStats(books);
+    expect(stats.readingPace.averageDaysToRead).toBe(10);
+    expect(stats.readingPace.fromStartDates).toBe(true);
+    expect(calculateStats(loadFixtureBooks()).readingPace.fromStartDates).toBe(false);
+  });
+});
+
+describe('reading pace with bad dates', () => {
+  it('skips books whose start date is after the finish date', () => {
+    const base = loadFixtureBooks().filter(b => b.exclusiveShelf === 'read').slice(0, 3);
+    const books = [
+      { ...base[0], dateAdded: '2024-01-01', dateStarted: null, dateRead: '2024-01-11' },
+      // Added long after it was read: not a 0-day read
+      { ...base[1], dateAdded: '2026-10-29', dateStarted: null, dateRead: '2024-03-14' },
+    ];
+    const stats = calculateStats(books);
+    expect(stats.readingPace.booksWithPaceData).toBe(1);
+    expect(stats.readingPace.averageDaysToRead).toBe(10);
+    expect(stats.readingPace.fastestRead?.days).toBe(10);
   });
 });

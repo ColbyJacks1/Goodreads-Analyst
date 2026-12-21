@@ -138,6 +138,20 @@ describe('capLibrary', () => {
     expect(formatLibrary(b.books).length).toBeLessThanOrEqual(budget);
   });
 
+  it('keeps quarter-star ratings and drops odd ones', () => {
+    const { books } = capLibrary([
+      { title: 'Quarter', author: 'A', shelf: 'read', rating: 3.75, dateRead: '2026-01-01' },
+      { title: 'Odd', author: 'A', shelf: 'read', rating: 3.3, dateRead: '2026-01-02' },
+      { title: 'Zero', author: 'A', shelf: 'read', rating: 0, dateRead: '2026-01-03' },
+    ]);
+    expect(books.find(b => b.title === 'Quarter')!.rating).toBe(3.75);
+    expect(books.find(b => b.title === 'Odd')!.rating).toBeNull();
+    expect(books.find(b => b.title === 'Zero')!.rating).toBeNull();
+    const facts = libraryFacts(books);
+    expect(facts).toContain('4 stars: 1');
+    expect(formatLibrary(books)).toContain('3.75/5');
+  });
+
   it('survives hostile input', () => {
     const hostile: unknown[] = [
       null, 5, 'string', [], {},

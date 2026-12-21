@@ -5,6 +5,27 @@ import { formatGenreName } from './genre-normalizer';
 import { readYear, readMonthKey, readMonthIndex, daysBetween } from './dates';
 
 /**
+ * Count ratings per star, lowest first. Whole-star libraries (Goodreads) get
+ * five buckets, 1 to 5. If any rating is not a whole star (Readwise allows
+ * quarter stars), ratings go to the nearest half star instead, from 1 to 5,
+ * with a 0.5 bucket only when something lands there.
+ */
+export function ratingBuckets(ratings: number[]): { rating: number; count: number }[] {
+  const valid = ratings.filter(r => r > 0 && r <= 5);
+  const whole = valid.every(r => Number.isInteger(r));
+  const step = whole ? 1 : 0.5;
+  const counts = new Map<number, number>();
+  // The lowest bucket is 1 for whole stars and 0.5 for half stars, so it equals the step
+  for (let r = step; r <= 5; r += step) counts.set(r, 0);
+  for (const r of valid) {
+    const bucket = Math.max(step, Math.round(r / step) * step);
+    counts.set(bucket, (counts.get(bucket) ?? 0) + 1);
+  }
+  if (!whole && counts.get(0.5) === 0) counts.delete(0.5);
+  return [...counts.entries()].map(([rating, count]) => ({ rating, count }));
+}
+
+/**
  * Calculate comprehensive statistics from book data
  * Focuses on "read" books for meaningful stats
  */
@@ -42,18 +63,7 @@ export function calculateStats(books: Book[]): BookStats {
     .slice(0, 10)
     .map(([author, count]) => ({ author, count }));
   
-  // Rating distribution
-  const ratingCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  for (const book of booksWithRatings) {
-    const rating = Math.round(book.myRating || 0);
-    if (rating >= 1 && rating <= 5) {
-      ratingCounts[rating]++;
-    }
-  }
-  const ratingDistribution = [1, 2, 3, 4, 5].map(rating => ({
-    rating,
-    count: ratingCounts[rating],
-  }));
+  const ratingDistribution = ratingBuckets(booksWithRatings.map(b => b.myRating || 0));
   
   // Yearly reading distribution (from read books with dates)
   const yearlyCounts: Record<number, number> = {};
@@ -117,12 +127,15 @@ export function calculateStats(books: Book[]): BookStats {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([decade, count]) => ({ decade, count }));
   
-  // Reading pace stats (days between dateAdded and dateRead)
-  const booksWithPaceData = readBooks.filter(b => b.dateAdded && b.dateRead);
+  // Reading pace: days from starting a book (Readwise) or adding it (Goodreads) to finishing it
+  const paceStart = (b: Book) => b.dateStarted || b.dateAdded;
+  const booksWithPaceData = readBooks.filter(b => paceStart(b) && b.dateRead);
+  const fromStartDates = booksWithPaceData.filter(b => b.dateStarted).length > booksWithPaceData.length / 2;
   const paceData = booksWithPaceData.map(b => {
-    const diff = daysBetween(b.dateAdded, b.dateRead);
-    // Unparseable dates become -1 and are filtered out below
-    const days = diff === null ? -1 : Math.max(0, diff);
+    const diff = daysBetween(paceStart(b), b.dateRead);
+    // Unparseable dates, and a start after the finish (a book added after it was read), become -1
+    // and are filtered out below. Counting them as 0 days made them the "fastest" read.
+    const days = diff === null || diff < 0 ? -1 : diff;
     return { book: b, days };
   }).filter(p => p.days >= 0 && p.days < 3650); // Filter out unreasonable values (>10 years)
   
@@ -169,6 +182,7 @@ export function calculateStats(books: Book[]): BookStats {
       fastestRead,
       slowestRead,
       booksWithPaceData: paceData.length,
+      fromStartDates,
     },
   };
 }

@@ -112,7 +112,7 @@ function parsePages(pagesStr: string | undefined): number | null {
 /**
  * Clean text by removing extra whitespace
  */
-function cleanText(text: string | undefined): string | null {
+export function cleanText(text: string | undefined): string | null {
   if (!text || typeof text !== 'string') return null;
   
   const cleaned = text.trim().replace(/\s+/g, ' ');
@@ -122,7 +122,7 @@ function cleanText(text: string | undefined): string | null {
 /**
  * Clean ISBN by removing quotes and formatting characters
  */
-function cleanIsbn(isbn: string | undefined): string | null {
+export function cleanIsbn(isbn: string | undefined): string | null {
   if (!isbn) return null;
   
   // Remove equals signs, quotes, spaces, and hyphens that Goodreads adds

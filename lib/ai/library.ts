@@ -109,7 +109,8 @@ const promptBookSchema = z.object({
   title: z.string().transform(v => cut(clean(v), MAX_TITLE_CHARS)).pipe(z.string().min(1)),
   author: z.string().transform(v => cut(clean(v), MAX_AUTHOR_CHARS)).pipe(z.string().min(1)),
   shelf: z.enum(['read', 'currently-reading', 'to-read']),
-  rating: z.number().int().min(1).max(5).nullable().optional().catch(null).transform(v => v ?? null),
+  // Goodreads ratings are whole stars. Readwise allows quarter stars (0.25 to 5).
+  rating: z.number().min(0.25).max(5).refine(v => Number.isInteger(v * 4)).nullable().optional().catch(null).transform(v => v ?? null),
   avgRating: z.number().min(1).max(5).nullable().optional().catch(null)
     .transform(v => (v == null ? null : Math.round(v * 100) / 100)),
   dateRead: dateField,
@@ -335,7 +336,8 @@ export function libraryFacts(books: PromptBook[]): string {
     lines.push(`Reading now: ${[...reading].sort(byNewest).slice(0, 10).map(b => `${b.title} by ${b.author}`).join('; ')}.`);
   }
   if (rated.length) {
-    const stars = [5, 4, 3, 2, 1].map(n => `${n} stars: ${rated.filter(b => b.rating === n).length}`).join(', ');
+    // Quarter-star ratings count toward the nearest whole star
+    const stars = [5, 4, 3, 2, 1].map(n => `${n} stars: ${rated.filter(b => Math.max(1, Math.round(b.rating ?? 0)) === n).length}`).join(', ');
     lines.push(`Average rating: ${avg.toFixed(2)} from ${rated.length} rated books (${stars}).`);
   } else {
     lines.push('No rated books.');
