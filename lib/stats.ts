@@ -127,10 +127,12 @@ export function calculateStats(books: Book[]): BookStats {
     .sort((a, b) => a[0].localeCompare(b[0]))
     .map(([decade, count]) => ({ decade, count }));
   
-  // Reading pace stats (days between dateAdded and dateRead)
-  const booksWithPaceData = readBooks.filter(b => b.dateAdded && b.dateRead);
+  // Reading pace: days from starting a book (Readwise) or adding it (Goodreads) to finishing it
+  const paceStart = (b: Book) => b.dateStarted || b.dateAdded;
+  const booksWithPaceData = readBooks.filter(b => paceStart(b) && b.dateRead);
+  const fromStartDates = booksWithPaceData.filter(b => b.dateStarted).length > booksWithPaceData.length / 2;
   const paceData = booksWithPaceData.map(b => {
-    const diff = daysBetween(b.dateAdded, b.dateRead);
+    const diff = daysBetween(paceStart(b), b.dateRead);
     // Unparseable dates become -1 and are filtered out below
     const days = diff === null ? -1 : Math.max(0, diff);
     return { book: b, days };
@@ -179,6 +181,7 @@ export function calculateStats(books: Book[]): BookStats {
       fastestRead,
       slowestRead,
       booksWithPaceData: paceData.length,
+      fromStartDates,
     },
   };
 }

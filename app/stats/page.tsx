@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, RefreshCw, Square } from 'lucide-react';
-import { useIsClient, useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
+import { useIsClient, useStoredBooks, useStoredSessions, useIsDemoMode } from '@/lib/storage-hooks';
 import { calculateStats } from '@/lib/stats';
 import { takeawaysFor } from '@/lib/takeaways';
 import { lastTwelveMonths, monthName } from '@/lib/chart-data';
@@ -12,6 +12,7 @@ import { startLookup, stopLookup, useLookupState } from '@/lib/lookup-store';
 import { ColumnBars, RankedBars, describeItems } from '@/components/stats/bars';
 import { StorySection, MiniStat, BookFact } from '@/components/stats/story-section';
 import { BookList } from '@/components/books/book-list';
+import { HowYouRead } from '@/components/stats/how-you-read';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,6 +25,7 @@ export default function StatsPage() {
   const router = useRouter();
   const isClient = useIsClient();
   const books = useStoredBooks();
+  const sessions = useStoredSessions();
   const isDemo = useIsDemoMode();
   const stats = useMemo(() => (books.length > 0 ? calculateStats(books) : null), [books]);
   const lookup = useLookupState();
@@ -175,7 +177,7 @@ export default function StatsPage() {
           tone="mint"
           eyebrow="Pace"
           title={t.pace ? `${t.pace}.` : 'No pace data yet'}
-          sub={t.pace ? `From adding a book to finishing it, across ${plural(stats.readingPace.booksWithPaceData, 'book')}.` : 'Needs books with both an added date and a read date.'}
+          sub={t.pace ? `From ${stats.readingPace.fromStartDates ? 'starting' : 'adding'} a book to finishing it, across ${plural(stats.readingPace.booksWithPaceData, 'book')}.` : 'Needs books with both an added date and a read date.'}
           gridClassName="lg:col-start-4 lg:row-start-1"
         >
           {(fastestRead || showSlowest) && (
@@ -231,6 +233,8 @@ export default function StatsPage() {
           </p>
         </Tile>
       </div>
+
+      <HowYouRead sessions={sessions} books={books} />
 
       {/* Library */}
       <section aria-labelledby="library-heading" className="container mx-auto mt-10 max-w-7xl px-4">

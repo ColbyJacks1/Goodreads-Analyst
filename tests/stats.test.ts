@@ -68,3 +68,14 @@ describe('ratingBuckets', () => {
     expect(ratingBuckets([0.25, 4])[0]).toEqual({ rating: 0.5, count: 1 });
   });
 });
+
+describe('reading pace with start dates', () => {
+  it('measures from the start date when a book has one', () => {
+    const base = loadFixtureBooks().filter(b => b.exclusiveShelf === 'read').slice(0, 3);
+    const books = base.map((b, i) => ({ ...b, dateAdded: '2020-01-01', dateStarted: `2024-0${i + 1}-01`, dateRead: `2024-0${i + 1}-11` }));
+    const stats = calculateStats(books);
+    expect(stats.readingPace.averageDaysToRead).toBe(10);
+    expect(stats.readingPace.fromStartDates).toBe(true);
+    expect(calculateStats(loadFixtureBooks()).readingPace.fromStartDates).toBe(false);
+  });
+});

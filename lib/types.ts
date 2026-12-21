@@ -86,6 +86,8 @@ export interface BookStats {
     fastestRead: { title: string; author: string; days: number } | null;
     slowestRead: { title: string; author: string; days: number } | null;
     booksWithPaceData: number;
+    /** True when most pace data runs from a start date (Readwise), not the date added (Goodreads). */
+    fromStartDates: boolean;
   };
 }
 

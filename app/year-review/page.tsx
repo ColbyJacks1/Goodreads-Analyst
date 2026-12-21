@@ -4,9 +4,10 @@ import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@vercel/analytics';
 import { getYearSummary, saveYearSummary } from '@/lib/storage';
-import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
+import { useIsClient, useStoredBooks, useStoredSessions } from '@/lib/storage-hooks';
 import { useCooldown } from '@/lib/use-cooldown';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
+import { calculateSessionStats, sessionsInYear } from '@/lib/sessions';
 import { readYear } from '@/lib/dates';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
@@ -23,6 +24,7 @@ export default function YearReviewPage() {
   const router = useRouter();
   const isClient = useIsClient();
   const books = useStoredBooks();
+  const sessions = useStoredSessions();
   const years = useMemo(() => getYearsWithData(books), [books]);
   const [pickedYear, setPickedYear] = useState<number | null>(null);
   // Newest year unless the user picked one.
@@ -31,6 +33,10 @@ export default function YearReviewPage() {
     () => (selectedYear && books.length > 0 ? calculateYearStats(books, selectedYear) : null),
     [selectedYear, books],
   );
+  const yearSessionStats = useMemo(() => {
+    const yearSessions = selectedYear ? sessionsInYear(sessions, selectedYear) : [];
+    return yearSessions.length > 0 ? calculateSessionStats(yearSessions, books) : null;
+  }, [selectedYear, sessions, books]);
   const previousBooks = useMemo(
     () => (selectedYear && books.length > 0 ? calculateYearStats(books, selectedYear - 1).booksRead : 0),
     [selectedYear, books],
@@ -135,6 +141,7 @@ export default function YearReviewPage() {
           summaryError={summaryError}
           onGenerateSummary={fetchYearSummary}
           cooldownRemaining={cooldown.remaining}
+          sessionStats={yearSessionStats}
         />
       ) : (
         <div className="container mx-auto max-w-5xl px-4">
