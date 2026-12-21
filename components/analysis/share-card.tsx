@@ -28,8 +28,10 @@ function parseJsonFromRaw(raw: string) {
 
 function extractHighlights(analysis: FullAnalysis, books: Book[]) {
   // Get reading stats
-  const booksRead = books.filter(b => b.exclusiveShelf === 'read').length;
-  const totalPages = books.reduce((sum, b) => sum + (b.pages || 0), 0);
+  const readBooks = books.filter(b => b.exclusiveShelf === 'read');
+  const booksRead = readBooks.length;
+  // Pages from read books only, to match the Stats page
+  const totalPages = readBooks.reduce((sum, b) => sum + (b.pages || 0), 0);
   
   // Parse roast data
   let roastBullets: string[] = [];

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Calendar, BookOpen } from 'lucide-react';
 import { getBooks, getYearSummary, saveYearSummary } from '@/lib/storage';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
+import { readYear } from '@/lib/dates';
 import { track } from '@vercel/analytics';
 import { Book, YearStats } from '@/lib/types';
 import { YearSelector } from '@/components/year-review/year-selector';
@@ -83,8 +84,7 @@ export default function YearReviewPage() {
     
     // Get books for this year
     const yearBooks = books.filter(book => {
-      if (!book.dateRead) return false;
-      return new Date(book.dateRead).getFullYear() === selectedYear;
+      return readYear(book.dateRead) === selectedYear;
     });
     
     if (yearBooks.length === 0) return;

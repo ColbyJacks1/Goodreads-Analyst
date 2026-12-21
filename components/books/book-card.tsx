@@ -5,6 +5,7 @@ import { Star, BookOpen } from 'lucide-react';
 import { Book } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { formatGenreName } from '@/lib/genre-normalizer';
+import { formatReadDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
 interface BookCardProps {
@@ -149,7 +150,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
         {/* Date Read */}
         {book.dateRead && (
           <p className="text-xs text-muted-foreground">
-            Read: {new Date(book.dateRead).toLocaleDateString()}
+            Read: {formatReadDate(book.dateRead)}
           </p>
         )}
         

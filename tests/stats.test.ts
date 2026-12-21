@@ -1,0 +1,44 @@
+import { describe, it, expect } from 'vitest';
+import { calculateStats, calculateYearStats, getYearsWithData } from '@/lib/stats';
+import { loadFixtureBooks } from './helpers';
+
+describe('stats', () => {
+  const books = loadFixtureBooks();
+
+  it('counts the January 1 book in January of the right year', () => {
+    const stats = calculateStats(books);
+    expect(stats.yearlyReading).toEqual([
+      { year: 2022, count: 3 },
+      { year: 2023, count: 10 },
+      { year: 2024, count: 17 },
+    ]);
+    // The 12 most recent months with books; 2024-01 has Gatsby (Jan 1) and Name of the Wind
+    const jan = stats.monthlyReading.find(m => m.month === '2024-01');
+    expect(jan?.count).toBe(2);
+    // Every month of 2024 has a book, so the 12 most recent months are all 2024
+    expect(stats.monthlyReading).toHaveLength(12);
+    expect(stats.monthlyReading[0].month).toBe('2024-01');
+    expect(stats.monthlyReading[11]).toEqual({ month: '2024-12', count: 2 });
+  });
+
+  it('computes one year of stats', () => {
+    const year = calculateYearStats(books, 2024);
+    expect(year.booksRead).toBe(17);
+    expect(year.monthlyBreakdown.find(m => m.month === 'Jan')?.count).toBe(2);
+    expect(year.monthlyBreakdown.find(m => m.month === 'Dec')?.count).toBe(2);
+    expect(calculateYearStats(books, 2023).booksRead).toBe(10);
+    expect(getYearsWithData(books)).toEqual([2024, 2023, 2022]);
+  });
+
+  it('counts pages from read books only', () => {
+    const stats = calculateStats(books);
+    const expected = books
+      .filter(b => b.exclusiveShelf === 'read')
+      .reduce((sum, b) => sum + (b.pages || 0), 0);
+    const all = books.reduce((sum, b) => sum + (b.pages || 0), 0);
+    expect(stats.totalPages).toBe(expected);
+    expect(stats.totalPages).toBeLessThan(all);
+    expect(stats.booksRead).toBe(30);
+    expect(stats.booksWithRatings).toBe(29);
+  });
+});

@@ -2,6 +2,7 @@
 
 import Papa from 'papaparse';
 import { Book } from './types';
+import { toYmd } from './dates';
 
 // Goodreads CSV column names
 interface GoodreadsRow {
@@ -63,7 +64,7 @@ function parseDate(dateStr: string | undefined): string | null {
   try {
     const date = new Date(value);
     if (!isNaN(date.getTime())) {
-      return date.toISOString().split('T')[0];
+      return toYmd(date);
     }
   } catch {
     // Invalid date

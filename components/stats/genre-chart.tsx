@@ -58,8 +58,9 @@ export function GenreChart({ data }: GenreChartProps) {
           <Tooltip 
             formatter={(value: number) => [`${value} books`, 'Count']}
             contentStyle={{
-              backgroundColor: 'hsl(var(--card))',
-              border: '1px solid hsl(var(--border))',
+              backgroundColor: 'var(--card)',
+              border: '1px solid var(--border)',
+              color: 'var(--card-foreground)',
               borderRadius: '8px',
             }}
           />

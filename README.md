@@ -67,7 +67,8 @@ Open [http://localhost:3000](http://localhost:3000)
 
 Your data stays private:
 - **Book data** is stored locally in your browser (localStorage)
-- **AI analysis** sends book titles/ratings to Google Gemini to generate insights
+- **AI analysis** sends titles, authors, ratings, dates and review text (shortened) to Google Gemini to generate insights
+- **Free tier note:** the app uses Gemini's free API tier, and Google may use data sent through its free API to improve its products
 - **No server storage** — we don't keep your library
 
 ## 📁 Project Structure

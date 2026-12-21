@@ -67,7 +67,7 @@ export default function RecommendationsPage() {
       }
       
       setRecommendations(data.recommendations || []);
-      track('recommendation_requested', { prompt: prompt.slice(0, 50) });
+      track('recommendation_requested', { promptLength: prompt.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate recommendations');
     } finally {

@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FileDropzone } from '@/components/upload/file-dropzone';
 import { ImportProgressDisplay } from '@/components/upload/import-progress';
 import { ExportGuideButton, ExportGuideTooltip } from '@/components/home/export-guide';
-import { EXAMPLE_PREVIEWS } from '@/lib/demo-data';
+import { EXAMPLE_PREVIEWS, DEMO_BOOKS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
 import { saveBooks, getBookCount, clearBooks, clearAnalysis, loadDemoData, isDemoMode, clearDemoData } from '@/lib/storage';
 import { startBackgroundAnalysis, resetAnalysisState } from '@/lib/background-analysis';
@@ -149,6 +149,9 @@ export default function HomePage() {
   }, [enrichBooks, router]);
   
   const handleClearData = useCallback(() => {
+    if (!isDemo && !window.confirm('This removes your library and analysis from this browser. Continue?')) {
+      return;
+    }
     clearBooks();
     clearAnalysis();
     clearDemoData();
@@ -161,11 +164,11 @@ export default function HomePage() {
       total: 0,
       message: '',
     });
-  }, []);
+  }, [isDemo]);
 
   const handleTryDemo = useCallback(() => {
     loadDemoData();
-    setExistingBookCount(28); // Demo has ~28 read books
+    setExistingBookCount(DEMO_BOOKS.length);
     setIsDemo(true);
     track('demo_started');
     router.push('/stats');
@@ -236,7 +239,7 @@ export default function HomePage() {
                         <ArrowRight className="w-4 h-4 ml-2" />
                       </Button>
                       <Button variant="outline" onClick={handleClearData}>
-                        Upload New File
+                        Clear and upload new file
                       </Button>
                     </div>
                   </div>
@@ -379,8 +382,10 @@ export default function HomePage() {
         
         {/* Privacy Note */}
         <p className="text-center text-xs text-muted-foreground mt-8 max-w-lg mx-auto">
-          Your CSV stays in your browser. AI features send your book list (titles, ratings, dates) 
-          to generate insights — we don&apos;t store your library. Not affiliated with Goodreads or Amazon.
+          Your CSV stays in your browser. AI features send your titles, authors, ratings, dates and
+          review text (shortened) to Google Gemini to generate insights. Google may use data sent
+          through its free API to improve its products. We don&apos;t store your library.
+          Not affiliated with Goodreads or Amazon.
         </p>
       </div>
     </div>

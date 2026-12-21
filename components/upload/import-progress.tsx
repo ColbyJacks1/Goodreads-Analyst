@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { Progress } from '@/components/ui/progress';
 import { CheckCircle2, Loader2, AlertCircle, BookOpen } from 'lucide-react';
 import { ImportProgress } from '@/lib/types';
@@ -25,7 +26,8 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
     ? Math.round((progress.current / progress.total) * 100) 
     : 0;
   
-  const randomFact = FUN_FACTS[Math.floor(Math.random() * FUN_FACTS.length)];
+  // Pick once per mount so the fact does not change on every progress update
+  const [randomFact] = useState(() => FUN_FACTS[Math.floor(Math.random() * FUN_FACTS.length)]);
   
   const getStageIcon = () => {
     switch (progress.stage) {

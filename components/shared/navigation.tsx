@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BookOpen, BarChart3, Sparkles, BookMarked, Calendar, Menu, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { hasBooks } from '@/lib/storage';
+import { useHasBooks } from '@/lib/storage-hooks';
 import { DemoBanner } from './demo-banner';
 
 const navItems = [
@@ -20,11 +20,7 @@ const navItems = [
 export function Navigation() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [booksLoaded, setBooksLoaded] = useState(false);
-  
-  useEffect(() => {
-    setBooksLoaded(hasBooks());
-  }, [pathname]);
+  const booksLoaded = useHasBooks();
   
   const visibleItems = navItems.filter(item => 
     !item.requiresBooks || booksLoaded

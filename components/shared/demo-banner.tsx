@@ -1,17 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Upload, Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { isDemoMode, clearDemoData } from '@/lib/storage';
+import { clearDemoData } from '@/lib/storage';
+import { useIsDemoMode } from '@/lib/storage-hooks';
 
 export function DemoBanner() {
-  const [isDemo, setIsDemo] = useState(false);
+  const isDemo = useIsDemoMode();
   const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    setIsDemo(isDemoMode());
-  }, []);
 
   if (!isDemo || dismissed) return null;
 
