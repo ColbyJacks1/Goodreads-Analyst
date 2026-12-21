@@ -18,6 +18,10 @@ export interface Book {
   dateAdded: string | null;
   bookshelves?: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
+  /** The user's own shelves from the "Bookshelves" column, such as "favs" or "dnf". Read, to-read and currently-reading are left out. */
+  shelves?: string[];
+  /** How many times the user has read the book. Only set when it is 2 or more. */
+  readCount?: number | null;
   myReview: string | null;
   // From Open Library, filled in by lib/open-library.ts
   genres: string[];

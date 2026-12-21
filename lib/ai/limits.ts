@@ -7,8 +7,14 @@ export const MAX_BOOKS_IN_REQUEST = 6000;
 /** Above these counts the library is trimmed (most recent kept), not rejected. */
 export const MAX_READ_BOOKS = 1500;
 export const MAX_TO_READ_BOOKS = 300;
+export const MAX_CURRENTLY_READING_BOOKS = 50;
 /** Over-long strings are cut silently. */
 export const MAX_REVIEW_CHARS = 300;
+/** The newest long reviews keep up to this many characters instead of MAX_REVIEW_CHARS. */
+export const MAX_LONG_REVIEW_CHARS = 1500;
+export const MAX_LONG_REVIEWS = 25;
+export const MAX_SHELF_CHARS = 40;
+export const MAX_SHELVES_PER_BOOK = 5;
 export const MAX_TITLE_CHARS = 200;
 export const MAX_AUTHOR_CHARS = 120;
 export const MAX_GENRE_CHARS = 40;

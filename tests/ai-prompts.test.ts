@@ -17,8 +17,8 @@ describe('prompts', () => {
 
   it('keeps $& and {books} in a review verbatim', () => {
     const tricky = [...books, {
-      title: 'Tricky', author: 'Someone', shelf: 'read' as const, rating: 4,
-      dateRead: '2024-06-01', dateAdded: null, genres: [], review: 'Cost $& and {books} and $1',
+      title: 'Tricky', author: 'Someone', shelf: 'read' as const, rating: 4, avgRating: null,
+      dateRead: '2024-06-01', dateAdded: null, genres: [], shelves: [], readCount: null, review: 'Cost $& and {books} and $1',
     }];
     const { user } = buildQuickPrompt(tricky);
     expect(user).toContain('"Cost $& and {books} and $1"');

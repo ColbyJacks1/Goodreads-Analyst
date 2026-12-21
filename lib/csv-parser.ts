@@ -150,6 +150,28 @@ function parseExclusiveShelf(shelf: string | undefined): 'read' | 'to-read' | 'c
   return null;
 }
 
+const BUILT_IN_SHELVES = new Set(['read', 'to-read', 'currently-reading']);
+
+/**
+ * The user's own shelves from the comma-separated "Bookshelves" column,
+ * without the built-in ones that the exclusive shelf already covers.
+ */
+function parseShelves(value: string | undefined): string[] {
+  if (!value) return [];
+  const shelves = new Set<string>();
+  for (const part of value.split(',')) {
+    const shelf = part.trim().toLowerCase();
+    if (shelf && !BUILT_IN_SHELVES.has(shelf)) shelves.add(shelf);
+  }
+  return [...shelves];
+}
+
+/** Read count, kept only for rereads (2 or more). */
+function parseReadCount(value: string | undefined): number | null {
+  const count = parseInt((value ?? '').trim(), 10);
+  return Number.isFinite(count) && count >= 2 ? count : null;
+}
+
 /**
  * Generate a unique ID for a book
  */
@@ -184,6 +206,8 @@ function processRow(row: GoodreadsRow): Book | null {
     dateRead: parseDate(row['Date Read']),
     dateAdded: parseDate(row['Date Added']),
     exclusiveShelf: parseExclusiveShelf(row['Exclusive Shelf']),
+    shelves: parseShelves(row['Bookshelves']),
+    readCount: parseReadCount(row['Read Count']),
     myReview: cleanText(row['My Review']),
     // Filled in later from Open Library
     genres: [],

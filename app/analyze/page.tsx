@@ -88,6 +88,7 @@ export default function AnalyzePage() {
     );
   }
 
+  const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
   const hasQuick = !!(analysis?.roast && analysis?.recommendations);
   const hasDeep = !!(analysis?.profile && analysis?.insights);
   const anyRunning = state.quick.status === 'running' || state.deep.status === 'running';
@@ -110,7 +111,7 @@ export default function AnalyzePage() {
               AI Analysis
             </h1>
             <p className="text-muted-foreground">
-              Deep insights into your reading personality based on {books.length} books
+              Deep insights into your reading personality based on {readCount.toLocaleString()} books you&apos;ve read
             </p>
             {state.meta && (
               <p className="text-sm text-muted-foreground mt-1">
