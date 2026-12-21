@@ -2,7 +2,7 @@
 // .env files loaded the way Next loads them, the "@" path alias, and the
 // server-only guard turned off (it only works inside Next).
 //
-//   node scripts/run-ts.mjs scripts/eval-prompts.ts --feature quick
+//   node scripts/run-ts.mjs scripts/eval-prompts.ts --feature roast
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

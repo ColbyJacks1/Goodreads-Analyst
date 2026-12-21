@@ -126,6 +126,21 @@ describe('dismissed picks', () => {
     expect(storage.dismissedForRequest()[0]).toEqual({ title: 'Book 50', author: 'A' });
   });
 
+  it('builds an exclude list: shown books first, then dismissed newest first, no repeats', async () => {
+    const storage = await import('@/lib/storage');
+    installMemoryStorage();
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.addDismissed({ title: 'Dune', author: 'Frank Herbert' }, 'not_for_me');
+    const shown = [{ title: 'Piranesi', author: 'Susanna Clarke', coverUrl: 'x' }, { title: 'dune', author: 'Frank Herbert' }];
+    expect(storage.excludeForRequest(shown)).toEqual([
+      { title: 'Piranesi', author: 'Susanna Clarke' },
+      { title: 'dune', author: 'Frank Herbert' },
+      { title: 'Circe', author: 'Madeline Miller' },
+    ]);
+    const many = Array.from({ length: 250 }, (_, i) => ({ title: `Shown ${i}`, author: 'A' }));
+    expect(storage.excludeForRequest(many)).toHaveLength(200);
+  });
+
   it('is cleared with the library, the demo and a new upload', async () => {
     const storage = await import('@/lib/storage');
     installMemoryStorage();

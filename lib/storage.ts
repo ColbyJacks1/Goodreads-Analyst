@@ -3,6 +3,7 @@
 import { Book, STORAGE_KEYS, type DismissedBook, type DismissReason, type ReadingSession, type SessionDevice } from './types';
 import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
 import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR, DEMO_YEAR_SUMMARY } from './demo-data';
+import { MAX_EXCLUDED_BOOKS } from './ai/limits';
 import { DEMO_SESSIONS } from './demo-sessions';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
@@ -503,6 +504,24 @@ export function withoutDismissed<T extends { title: string; author: string }>(pi
 /** What the AI routes accept as "exclude". */
 export function dismissedForRequest(): { title: string; author: string }[] {
   return getDismissed().map(({ title, author }) => ({ title, author }));
+}
+
+/**
+ * The exclude list for a request that should also skip books already shown,
+ * such as the last picks or earlier mood picks. Shown books come first, then
+ * dismissed books, newest first, without repeats, capped at what the routes accept.
+ */
+export function excludeForRequest(shown: { title: string; author: string }[] = []): { title: string; author: string }[] {
+  const out: { title: string; author: string }[] = [];
+  const seen = new Set<string>();
+  for (const book of [...shown, ...dismissedForRequest().reverse()]) {
+    if (out.length >= MAX_EXCLUDED_BOOKS) break;
+    const key = pickKey(book);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ title: book.title, author: book.author });
+  }
+  return out;
 }
 
 // ============================================

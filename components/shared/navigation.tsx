@@ -26,7 +26,7 @@ function useRoastBadge(): string | null {
   const state = useAnalysisState();
   const analysis = useStoredAnalysis();
   const seen = useRoastSeen();
-  if (state.quick.status === 'running') return 'Writing...';
+  if (state.roast.status === 'running') return 'Writing...';
   if (analysis?.roast && !seen) return 'Roast ready';
   return null;
 }

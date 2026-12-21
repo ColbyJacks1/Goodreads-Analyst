@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  fullAnalysis, yearSummary, quickAnalysis, deepAnalysis, promptRecommendations, roast, profile,
+  fullAnalysis, yearSummary, promptRecommendations, roast, picks, profile, insights,
 } from '@/lib/ai/schemas';
 import { toWireSchema, schemaKeywords, SUPPORTED_SCHEMA_KEYWORDS } from '@/lib/ai/wire';
 import { DEMO_ANALYSIS, DEMO_YEAR_SUMMARY, DEMO_PROMPT_RECOMMENDATIONS } from '@/lib/demo-data';
@@ -24,15 +24,19 @@ describe('schemas', () => {
   });
 
   const wire = {
-    quickAnalysis: toWireSchema(quickAnalysis),
-    deepAnalysis: toWireSchema(deepAnalysis),
+    roast: toWireSchema(roast),
+    picks: toWireSchema(picks),
+    profile: toWireSchema(profile),
+    insights: toWireSchema(insights),
     yearSummary: toWireSchema(yearSummary),
     promptRecommendations: toWireSchema(promptRecommendations),
   };
 
   it('generate object schemas with the expected required keys', () => {
-    expect(wire.quickAnalysis).toMatchObject({ type: 'object', required: ['roast', 'recommendations', 'genreExpansion'] });
-    expect(wire.deepAnalysis).toMatchObject({ type: 'object', required: ['profile', 'insights'] });
+    expect(wire.roast).toMatchObject({ type: 'object', required: ['readerSummary', 'roastBullets', 'habitsExposed', 'predictions'] });
+    expect(wire.picks).toMatchObject({ type: 'object', required: ['recommendations', 'genreExpansion'] });
+    expect(wire.profile).toMatchObject({ type: 'object', required: ['demographics', 'mindset', 'personality', 'detailedAnalysis'] });
+    expect((wire.insights as { required: string[] }).required).toContain('readerArchetype');
     expect((wire.yearSummary as { required: string[] }).required).toEqual([
       'headline', 'overview', 'keyThemes', 'emotionalJourney', 'intellectualPursuits',
       'surprisingConnection', 'readerPortrait', 'lookingAhead',

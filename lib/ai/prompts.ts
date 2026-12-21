@@ -2,13 +2,16 @@
 //
 // Layout for cache hits: the same system instruction for every feature, and
 // the user text starts with the same library block. The task comes after it,
-// and for recommendations the user's request comes last of all.
+// and the user's own words (a recommendation request, or a rewrite with its
+// last version and note) come last of all.
 //
 // Text is joined from parts. Never use String.replace with user text here:
 // replacement patterns such as $& would corrupt the prompt.
 
 import { clean, libraryBlock, yearBlock, type PromptBook } from './library';
 import type { ExcludedBook } from './exclude';
+import { rewriteBlock, type RewritePlan } from './rewrite';
+import type { AnalysisSection } from './schemas';
 
 export interface Prompt {
   system: string;
@@ -49,10 +52,14 @@ function join(...parts: string[]): string {
   return parts.filter(Boolean).join('\n\n');
 }
 
-export function buildQuickPrompt(books: PromptBook[], exclude: ExcludedBook[] = []): Prompt {
+/** Library first, then the task, then the rewrite block when there is one. */
+function withRewrite(books: PromptBook[], task: string, section: AnalysisSection, rewrite: RewritePlan | null): Prompt {
+  return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task, rewrite ? rewriteBlock(section, rewrite) : '') };
+}
+
+export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
   const task = [
-    'TASK: You are "The Literary Analyst," combining comedic roasting with expert book matching.',
-    'Deliver a witty, affectionate roast of the user\'s reading habits AND personalized book recommendations.',
+    'TASK: You are "The Literary Analyst." Deliver a witty, affectionate roast of the user\'s reading habits.',
     '',
     'ROAST TONE GUIDELINES:',
     '- Think "affectionate teasing between book-loving friends". Playfully sarcastic, not mean-spirited.',
@@ -63,24 +70,34 @@ export function buildQuickPrompt(books: PromptBook[], exclude: ExcludedBook[] = 
     '- Write 3 to 5 roast bullets and 2 to 4 predictions.',
     '',
     'Use READ, READING NOW and TO-READ books to understand their taste. Their favorites (5 stars, rereads, shelves like favs) and the books they gave up on say the most.',
+  ].join('\n');
+  return withRewrite(books, task, 'roast', rewrite);
+}
+
+export function buildPicksPrompt(books: PromptBook[], exclude: ExcludedBook[] = [], rewrite: RewritePlan | null = null): Prompt {
+  const task = [
+    'TASK: You are "The Literary Matchmaker." Pick the books the user should read next, based on everything they have read.',
+    'Weigh their favorites most: 5-star books, rereads and books on shelves like favs. Avoid what they gave up on. What they are reading now shows their current mood. Their TO-READ shelf shows what they want more of.',
+    '',
+    'For each book: whyThisBook says why it is right for them, connectionToReading ties it to specific books they have read, and whatToExpect describes the vibe and content.',
     '',
     RECOMMENDATION_RULES,
     ...optional(excludeLine(exclude)),
     '',
     'Give exactly 8 book recommendations. Themes should be 1 to 3 words each, at most 6 per book.',
   ].join('\n');
-  return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task) };
+  return withRewrite(books, task, 'picks', rewrite);
 }
 
-export function buildDeepPrompt(books: PromptBook[]): Prompt {
+const PSYCHOLOGIST = [
+  'TASK: You are "The Literary Psychologist," combining personal profiling with deep psychological insights about reading patterns.',
+  'Be thoughtful and evidence-based, and reference specific books from their data. Their own shelf names, their rereads, the books they gave up on and their longer reviews are the strongest evidence.',
+];
+
+export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
   const task = [
-    'TASK: You are "The Literary Psychologist," combining personal profiling with deep psychological insights about reading patterns.',
-    'Analyze the user\'s reading data to:',
-    '1. Create a detailed personal profile with inferences about demographics, values, and lifestyle.',
-    '2. Infer their Myers-Briggs type and Big Five personality traits based on reading patterns.',
-    '3. Provide deep psychological insights about their literary identity and inner life.',
-    '',
-    'Be thoughtful and evidence-based, and reference specific books from their data. Their own shelf names, their rereads, the books they gave up on and their longer reviews are the strongest evidence.',
+    ...PSYCHOLOGIST,
+    'Analyze the user\'s reading data to create a detailed personal profile with inferences about demographics, values and lifestyle, and to infer their Myers-Briggs type and Big Five personality traits.',
     '',
     'REQUIREMENTS:',
     '- Provide all 5 demographics fields: age and life stage, education level, professional field, geographic location, family status. Each is an inference with brief reasoning.',
@@ -88,9 +105,19 @@ export function buildDeepPrompt(books: PromptBook[]): Prompt {
     '- Provide a Myers-Briggs type with reasoning.',
     '- Provide all 5 Big Five traits, each with a level of High, Medium or Low and a brief explanation.',
     '- Provide 5 detailed analysis sections, titled "Age and Life Stage", "Professional & Career", "Values & Worldview", "Personality Traits" and "Lifestyle & Interests", each with a conclusion, evidence that names specific books, and a confidence of high, medium or low.',
+  ].join('\n');
+  return withRewrite(books, task, 'profile', rewrite);
+}
+
+export function buildInsightsPrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
+  const task = [
+    ...PSYCHOLOGIST,
+    'Provide deep psychological insights about the user\'s literary identity and inner life.',
+    '',
+    'REQUIREMENTS:',
     '- Provide all 7 insight fields.',
   ].join('\n');
-  return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task) };
+  return withRewrite(books, task, 'insights', rewrite);
 }
 
 export function buildRecommendPrompt(books: PromptBook[], request: string, exclude: ExcludedBook[] = []): Prompt {
