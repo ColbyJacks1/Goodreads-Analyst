@@ -9,9 +9,8 @@ import { countUnchecked } from '@/lib/open-library';
 import { startLookup, stopLookup, useLookupState } from '@/lib/lookup-store';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/stats/stat-card';
-import { GenreChart } from '@/components/stats/genre-chart';
-import { RatingChart } from '@/components/stats/rating-chart';
-import { TimelineChart } from '@/components/stats/timeline-chart';
+import { ColumnBars, RankedBars, describeItems } from '@/components/stats/bars';
+import { lastTwelveMonths } from '@/lib/chart-data';
 import { BookList } from '@/components/books/book-list';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -112,10 +111,16 @@ export default function StatsPage() {
               <TabsTrigger value="monthly">Recent months</TabsTrigger>
             </TabsList>
             <TabsContent value="yearly">
-              <TimelineChart data={stats.yearlyReading} type="yearly" />
+              <ColumnBars
+                items={stats.yearlyReading.map(y => ({ label: String(y.year), count: y.count }))}
+                ariaLabel={`Books read per year: ${describeItems(stats.yearlyReading.map(y => ({ label: String(y.year), count: y.count })))}.`}
+              />
             </TabsContent>
             <TabsContent value="monthly">
-              <TimelineChart data={stats.monthlyReading} type="monthly" />
+              <ColumnBars
+                items={lastTwelveMonths(stats.monthlyReading)}
+                ariaLabel={`Books read in the last 12 months: ${describeItems(lastTwelveMonths(stats.monthlyReading))}.`}
+              />
             </TabsContent>
           </Tabs>
         </CardContent>
@@ -269,7 +274,10 @@ export default function StatsPage() {
             )}
           </CardHeader>
           <CardContent>
-            <GenreChart data={stats.topGenres} />
+            <RankedBars
+              items={stats.topGenres.map(g => ({ label: g.genre, count: g.count }))}
+              ariaLabel={`Top genres: ${describeItems(stats.topGenres.map(g => ({ label: g.genre, count: g.count })))}.`}
+            />
             {enriching && enrichProgress && (
               <p className="text-xs text-muted-foreground text-center mt-2">
                 Looking up covers and genres, {enrichProgress.checked.toLocaleString()} of {enrichProgress.total.toLocaleString()}
@@ -287,7 +295,10 @@ export default function StatsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <RatingChart data={stats.ratingDistribution} />
+            <RankedBars
+              items={[...stats.ratingDistribution].reverse().map(r => ({ label: `${r.rating} stars`, count: r.count }))}
+              ariaLabel={`Your ratings: ${describeItems([...stats.ratingDistribution].reverse().map(r => ({ label: `${r.rating} stars`, count: r.count })))}.`}
+            />
           </CardContent>
         </Card>
       </div>

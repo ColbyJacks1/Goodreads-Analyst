@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { MAX_PROMPT_CHARS } from '@/lib/ai/limits';
+import { CooldownNote, cooldownLabel } from './cooldown-note';
 
 interface PromptInputProps {
   onSubmit: (prompt: string) => void;
@@ -25,43 +26,46 @@ const QUICK_PROMPTS = [
 ];
 
 export function PromptInput({ onSubmit, disabled = false, cooldownRemaining = 0 }: PromptInputProps) {
-  const isDisabled = disabled || cooldownRemaining > 0;
+  // Waiting only blocks sending. Chips and the text box stay usable.
+  const cannotSend = disabled || cooldownRemaining > 0;
   const [prompt, setPrompt] = useState('');
   
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (prompt.trim() && !isDisabled) {
+    if (prompt.trim() && !cannotSend) {
       onSubmit(prompt.trim());
     }
   };
   
   const handleQuickPrompt = (quickPrompt: string) => {
-    if (!isDisabled) {
-      setPrompt(quickPrompt);
-      onSubmit(quickPrompt);
-    }
+    setPrompt(quickPrompt);
+    if (!cannotSend) onSubmit(quickPrompt);
   };
   
   return (
     <div className="space-y-4">
       {/* Quick prompt chips */}
       <div className="flex flex-wrap gap-2">
-        {QUICK_PROMPTS.map((quickPrompt) => (
-          <Badge key={quickPrompt} variant="outline" asChild>
-            <button
-              type="button"
-              disabled={isDisabled}
-              onClick={() => handleQuickPrompt(quickPrompt)}
-              className={cn(
-                'cursor-pointer transition-colors px-3 py-1.5 outline-none',
-                'enabled:hover:bg-primary enabled:hover:text-primary-foreground',
-                'disabled:opacity-50 disabled:cursor-not-allowed'
-              )}
-            >
-              {quickPrompt}
-            </button>
-          </Badge>
-        ))}
+        {QUICK_PROMPTS.map((quickPrompt) => {
+          const selected = prompt === quickPrompt;
+          return (
+            <Badge key={quickPrompt} variant={selected ? 'default' : 'secondary'} asChild>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={selected}
+                onClick={() => handleQuickPrompt(quickPrompt)}
+                className={cn(
+                  'min-h-11 cursor-pointer px-4 text-sm outline-none',
+                  !selected && 'enabled:hover:bg-sand',
+                  'disabled:cursor-not-allowed disabled:opacity-50'
+                )}
+              >
+                {quickPrompt}
+              </button>
+            </Badge>
+          );
+        })}
       </div>
       
       {/* Text input */}
@@ -72,28 +76,37 @@ export function PromptInput({ onSubmit, disabled = false, cooldownRemaining = 0 
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Tell me what you're looking for... (e.g., 'a thriller for a rainy weekend' or 'something like Project Hail Mary')"
             className={cn(
-              'w-full px-4 py-3 rounded-lg border bg-background resize-none',
-              'focus:outline-none focus:ring-2 focus:ring-primary/50',
-              'placeholder:text-muted-foreground',
-              isDisabled && 'opacity-50 cursor-not-allowed'
+              'w-full resize-none rounded-[20px] border-2 border-ink bg-white px-4 py-3 text-base',
+              'focus:outline-none focus:ring-[3px] focus:ring-coral',
+              'placeholder:text-ink-muted',
+              disabled && 'cursor-not-allowed opacity-50'
             )}
             rows={2}
             maxLength={MAX_PROMPT_CHARS}
-            disabled={isDisabled}
+            disabled={disabled}
             aria-describedby="prompt-counter"
           />
-          <p id="prompt-counter" className="text-xs text-muted-foreground text-right mt-1">
+          <p id="prompt-counter" className="mt-1 text-right text-[13px] text-ink-muted">
             {prompt.length}/{MAX_PROMPT_CHARS}
           </p>
         </div>
-        <Button 
-          type="submit" 
-          disabled={!prompt.trim() || isDisabled}
-          className="h-auto self-start min-h-[3.25rem]"
-        >
-          {cooldownRemaining > 0 ? `${cooldownRemaining}s` : <Send className="w-4 h-4" />}
-        </Button>
+        <div className="flex flex-col items-end">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={!prompt.trim() || cannotSend}
+            className="self-start"
+          >
+            {cooldownRemaining > 0 ? cooldownLabel(cooldownRemaining, '') : (
+              <>
+                <Send className="size-4" aria-hidden="true" />
+                Send
+              </>
+            )}
+          </Button>
+        </div>
       </form>
+      <CooldownNote remaining={cooldownRemaining} className="-mt-2 text-[13px] text-ink-muted" />
     </div>
   );
 }

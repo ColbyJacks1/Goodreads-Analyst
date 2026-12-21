@@ -3,7 +3,8 @@
 import { YearStats } from '@/lib/types';
 import type { YearSummaryData } from '@/lib/types';
 import { StatCard } from '@/components/stats/stat-card';
-import { TimelineChart } from '@/components/stats/timeline-chart';
+import { ColumnBars, describeItems } from '@/components/stats/bars';
+import { CooldownNote, cooldownLabel } from '@/components/recommendations/cooldown-note';
 import { BookCard } from '@/components/books/book-card';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -215,10 +216,9 @@ export function YearStatsDisplay({
                   disabled={cooldownRemaining > 0 || summaryLoading}
                 >
                   <RefreshCw className="w-4 h-4 mr-2" />
-                  {cooldownRemaining > 0 
-                    ? `Wait ${cooldownRemaining}s` 
-                    : 'Regenerate Reflection'}
+                  {cooldownLabel(cooldownRemaining, 'Regenerate Reflection')}
                 </Button>
+                <CooldownNote remaining={cooldownRemaining} />
               </div>
             </div>
           )}
@@ -273,9 +273,9 @@ export function YearStatsDisplay({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <TimelineChart 
-            data={stats.monthlyBreakdown} 
-            type="monthly" 
+          <ColumnBars
+            items={stats.monthlyBreakdown.map(m => ({ label: m.month, count: m.count }))}
+            ariaLabel={`Books read each month in ${stats.year}: ${describeItems(stats.monthlyBreakdown.map(m => ({ label: m.month, count: m.count })))}.`}
           />
         </CardContent>
       </Card>

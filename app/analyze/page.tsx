@@ -15,6 +15,7 @@ import { RecommendationList } from '@/components/analysis/recommendation-card';
 import { ProfileCard } from '@/components/analysis/profile-card';
 import { InsightCard } from '@/components/analysis/insight-card';
 import { ShareButton } from '@/components/analysis/share-card';
+import { CooldownNote, cooldownLabel } from '@/components/recommendations/cooldown-note';
 
 const COOLDOWN_SECONDS = 30;
 
@@ -137,19 +138,19 @@ export default function AnalyzePage() {
         <TabsList className="grid w-full grid-cols-4 mb-6">
           <TabsTrigger value="roast" className="flex items-center gap-2">
             <Flame className="w-4 h-4" />
-            <span className="hidden sm:inline">Roast</span>
+            <span>Roast</span>
           </TabsTrigger>
           <TabsTrigger value="profile" className="flex items-center gap-2">
             <User className="w-4 h-4" />
-            <span className="hidden sm:inline">Profile</span>
+            <span>Profile</span>
           </TabsTrigger>
           <TabsTrigger value="insights" className="flex items-center gap-2">
             <Lightbulb className="w-4 h-4" />
-            <span className="hidden sm:inline">Insights</span>
+            <span>Insights</span>
           </TabsTrigger>
           <TabsTrigger value="recommendations" className="flex items-center gap-2">
             <BookOpen className="w-4 h-4" />
-            <span className="hidden sm:inline">Recs</span>
+            <span>Recs</span>
           </TabsTrigger>
         </TabsList>
 
@@ -216,10 +217,9 @@ export default function AnalyzePage() {
             disabled={cooldownRemaining > 0}
           >
             <RefreshCw className="w-4 h-4 mr-2" />
-            {cooldownRemaining > 0
-              ? `Wait ${cooldownRemaining}s`
-              : 'Regenerate Analysis'}
+            {cooldownLabel(cooldownRemaining, 'Regenerate Analysis')}
           </Button>
+          <CooldownNote remaining={cooldownRemaining} />
         </div>
       )}
     </div>

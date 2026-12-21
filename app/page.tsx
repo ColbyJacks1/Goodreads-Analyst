@@ -19,7 +19,9 @@ import { ImportProgress } from '@/lib/types';
 
 export default function HomePage() {
   const router = useRouter();
-  const existingBookCount = useStoredBooks().length;
+  const storedBooks = useStoredBooks();
+  const existingBookCount = storedBooks.length;
+  const readBookCount = storedBooks.filter(b => b.exclusiveShelf === 'read').length;
   const isDemo = useIsDemoMode();
   const [progress, setProgress] = useState<ImportProgress>({
     stage: 'idle',
@@ -171,7 +173,7 @@ export default function HomePage() {
                       </div>
                     )}
                     <p className="text-lg font-medium mb-2">
-                      You have {existingBookCount.toLocaleString()} books loaded
+                      {readBookCount.toLocaleString()} books read are loaded
                     </p>
                     <p className="text-sm text-muted-foreground mb-4">
                       {isDemo 
