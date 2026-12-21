@@ -155,6 +155,8 @@ export type Confidence = z.infer<typeof confidence>;
 export type RoastAnalysis = z.infer<typeof roast>;
 export type BookRecommendation = z.infer<typeof storedRecommendation>;
 export type QuickAnalysis = z.infer<typeof quickAnalysis>;
+/** Quick analysis after grounding: picks may carry a cover. */
+export type GroundedQuickAnalysis = Omit<QuickAnalysis, 'recommendations'> & { recommendations: BookRecommendation[] };
 export type ProfileAnalysis = z.infer<typeof profile>;
 export type InsightsAnalysis = z.infer<typeof insights>;
 export type DeepAnalysis = z.infer<typeof deepAnalysis>;
@@ -176,7 +178,7 @@ export interface LibraryMeta {
 }
 
 export type AnalyzeResponse =
-  | { success: true; section: 'quick'; data: QuickAnalysis; meta: LibraryMeta }
+  | { success: true; section: 'quick'; data: GroundedQuickAnalysis; meta: LibraryMeta }
   | { success: true; section: 'deep'; data: DeepAnalysis; meta: LibraryMeta }
   | { success: false; error: string };
 

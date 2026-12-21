@@ -3,7 +3,8 @@
 
 import { NextResponse } from 'next/server';
 import { generateJson } from '@/lib/ai/gemini';
-import { capLibrary } from '@/lib/ai/library';
+import { capLibrary, validateBooks } from '@/lib/ai/library';
+import { groundRecommendations } from '@/lib/ai/grounding';
 import { buildQuickPrompt, buildDeepPrompt } from '@/lib/ai/prompts';
 import { quickAnalysis, deepAnalysis, type AnalyzeResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
@@ -18,7 +19,8 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
     if (section !== 'quick' && section !== 'deep') {
       throw new AiError('bad_request', 'Unknown analysis section.');
     }
-    const { books, meta } = capLibrary(readBookArray(body));
+    const raw = readBookArray(body);
+    const { books, meta } = capLibrary(raw);
     if (meta.readUsed === 0) {
       throw new AiError('bad_request', 'No read books were found to analyze.');
     }
@@ -26,8 +28,8 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
     if (section === 'quick') {
       const { system, user } = buildQuickPrompt(books);
       const data = await generateJson({ feature: 'quick', system, user, schema: quickAnalysis });
-      data.recommendations = data.recommendations.slice(0, 5);
-      return NextResponse.json({ success: true, section, data, meta });
+      const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw));
+      return NextResponse.json({ success: true, section, data: { ...data, recommendations }, meta });
     }
 
     const { system, user } = buildDeepPrompt(books);

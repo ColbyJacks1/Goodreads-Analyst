@@ -13,7 +13,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 - **📊 Reading Statistics** — Beautiful visualizations of your reading habits, genre distribution, rating patterns, and reading timeline
 - **🔥 AI Literary Roast** — A playful, personalized roast of your reading choices
 - **🧠 Reader Profile** — AI-inferred personality analysis (Myers-Briggs, Big Five) based on what you read
-- **📖 Smart Recommendations** — Tell the AI what you're in the mood for and get personalized suggestions
+- **📖 Smart Recommendations** — Tell the AI what you're in the mood for and get personalized suggestions. Every pick is checked against your library and looked up on Open Library, so you never get a book you already have or one that does not exist
 - **📅 Year in Review** — Detailed breakdown of any year, with AI-generated theme analysis
 - **🎯 Demo Mode** — Try with sample data if you don't have Goodreads
 

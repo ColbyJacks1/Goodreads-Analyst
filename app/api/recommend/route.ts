@@ -2,7 +2,8 @@
 
 import { NextResponse } from 'next/server';
 import { generateJson } from '@/lib/ai/gemini';
-import { capLibrary } from '@/lib/ai/library';
+import { capLibrary, validateBooks } from '@/lib/ai/library';
+import { groundRecommendations } from '@/lib/ai/grounding';
 import { buildRecommendPrompt } from '@/lib/ai/prompts';
 import { promptRecommendations, type RecommendResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
@@ -19,12 +20,14 @@ export async function POST(request: Request): Promise<NextResponse<RecommendResp
     if (prompt.length > MAX_PROMPT_CHARS) {
       throw new AiError('bad_request', `That request is too long. Keep it under ${MAX_PROMPT_CHARS} characters.`);
     }
-    const { books } = capLibrary(readBookArray(body));
+    const raw = readBookArray(body);
+    const { books } = capLibrary(raw);
     if (books.length === 0) throw new AiError('bad_request', 'No books were found in your library.');
 
     const { system, user } = buildRecommendPrompt(books, prompt);
     const data = await generateJson({ feature: 'recommend', system, user, schema: promptRecommendations });
-    return NextResponse.json({ success: true, recommendations: data.recommendations.slice(0, 5) });
+    const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw));
+    return NextResponse.json({ success: true, recommendations });
   } catch (error) {
     const { status, message } = toErrorResponse(error, 'recommend');
     return NextResponse.json({ success: false, error: message }, { status });
