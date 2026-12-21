@@ -42,13 +42,34 @@ function mainDevice(stats: SessionStats): string | null {
   return first.device === 'other' ? null : first.label;
 }
 
-/** "Wed" where the tiles are narrow, "Wednesday" where it fits. */
+/**
+ * The width each full weekday name needs in a tile, as [short class, full class].
+ * Measured at the tile's text size, plus a few pixels. Tailwind needs each
+ * class written out in full, so they cannot be built from numbers.
+ */
+const WEEKDAY_FIT: Record<string, [string, string]> = {
+  Monday: ['@min-[108px]:hidden', 'hidden @min-[108px]:inline'],
+  Tuesday: ['@min-[112px]:hidden', 'hidden @min-[112px]:inline'],
+  Wednesday: ['@min-[152px]:hidden', 'hidden @min-[152px]:inline'],
+  Thursday: ['@min-[124px]:hidden', 'hidden @min-[124px]:inline'],
+  Friday: ['@min-[84px]:hidden', 'hidden @min-[84px]:inline'],
+  Saturday: ['@min-[120px]:hidden', 'hidden @min-[120px]:inline'],
+  Sunday: ['@min-[100px]:hidden', 'hidden @min-[100px]:inline'],
+};
+
+/**
+ * "Wednesday" when it fits, "Wed" when the tile is too narrow. Goes by the
+ * tile's own width, because the tile is narrow both on phones and in the
+ * half-width grid on wide screens.
+ */
 function WeekdayName({ name }: { name: string }) {
+  const fit = WEEKDAY_FIT[name];
+  if (!fit) return <>{name}</>;
   return (
-    <>
-      <span className="md:hidden">{name.slice(0, 3)}</span>
-      <span className="hidden md:inline">{name}</span>
-    </>
+    <span className="@container block">
+      <span className={fit[0]}>{name.slice(0, 3)}</span>
+      <span className={fit[1]}>{name}</span>
+    </span>
   );
 }
 
