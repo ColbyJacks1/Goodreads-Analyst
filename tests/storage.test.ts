@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { installMemoryStorage, loadFixtureBooks } from './helpers';
 import {
-  saveBooks, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
+  saveBooks, slimBook, getBooks, MAX_STORED_REVIEW_CHARS, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
   clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe, getAnalysis, clearAnalysis, mergeAnalysis,
 } from '@/lib/storage';
 import { DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
@@ -82,5 +82,29 @@ describe('storage', () => {
     unsubscribe();
     saveBooks(books);
     expect(calls).toBe(2);
+  });
+
+  it('reports success, cuts long reviews and drops unused fields', () => {
+    const long = { ...books[0], myReview: 'x'.repeat(5000), description: 'd', coverUrl: 'c', publisher: 'p', bookshelves: 'b' };
+    expect(saveBooks([long])).toEqual({ ok: true });
+    const [stored] = getBooks();
+    expect(stored.myReview).toHaveLength(MAX_STORED_REVIEW_CHARS);
+    for (const field of ['description', 'coverUrl', 'publisher', 'bookshelves']) {
+      expect(stored).not.toHaveProperty(field);
+    }
+    expect(slimBook(books[1]).title).toBe(books[1].title);
+  });
+
+  it('reports a full storage and leaves the old data alone', () => {
+    const storage = installMemoryStorage();
+    loadDemoData();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(storage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    expect(saveBooks(books)).toEqual({ ok: false, reason: 'quota' });
+    expect(isDemoMode()).toBe(true);
+    expect(getAnalysis()).not.toBeNull();
+    vi.restoreAllMocks();
   });
 });

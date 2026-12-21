@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { useCooldown } from '@/lib/use-cooldown';
 import { Sparkles, Flame, User, Lightbulb, BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import { useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
 import { useAnalysisState, startAnalysis, retrySection, type SectionState } from '@/lib/background-analysis';
@@ -69,29 +70,13 @@ export default function AnalyzePage() {
   const state = useAnalysisState();
   const [activeTab, setActiveTab] = useState('roast');
 
-  // Rate limiting state
-  const [lastRegenerateTime, setLastRegenerateTime] = useState<number>(0);
-  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
+  const cooldown = useCooldown(COOLDOWN_SECONDS);
+  const cooldownRemaining = cooldown.remaining;
 
   // Send people without a library back home
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
-
-  // Cooldown timer
-  useEffect(() => {
-    if (lastRegenerateTime === 0) return;
-    const updateCooldown = () => {
-      const remaining = Math.max(0, COOLDOWN_SECONDS - (Date.now() - lastRegenerateTime) / 1000);
-      setCooldownRemaining(Math.ceil(remaining));
-    };
-    const interval = setInterval(updateCooldown, 1000);
-    const first = setTimeout(updateCooldown, 0);
-    return () => {
-      clearInterval(interval);
-      clearTimeout(first);
-    };
-  }, [lastRegenerateTime]);
 
   if (!isClient || books.length === 0) {
     return (
@@ -110,8 +95,7 @@ export default function AnalyzePage() {
   const generate = () => startAnalysis(books);
   const regenerate = () => {
     if (cooldownRemaining > 0) return;
-    setLastRegenerateTime(Date.now());
-    setCooldownRemaining(COOLDOWN_SECONDS);
+    cooldown.start();
     startAnalysis(books, { force: true });
   };
 

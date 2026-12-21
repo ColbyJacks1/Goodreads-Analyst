@@ -12,9 +12,9 @@ export function DemoBanner() {
 
   if (!isDemo || dismissed) return null;
 
+  // The Link goes home. Clearing storage updates every page that reads it.
   const handleExit = () => {
     clearDemoData();
-    window.location.href = '/';
   };
 
   return (

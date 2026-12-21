@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Share2, Copy, Check, X, BookOpen, Calendar, Image } from 'lucide-react';
+import { Share2, Copy, Check, X, Calendar, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { YearStats } from '@/lib/types';
@@ -272,7 +272,7 @@ function YearShareModal({ stats, summary, onClose }: YearShareModalProps) {
               </>
             ) : (
               <>
-                <Image className="w-4 h-4" />
+                <ImageIcon className="w-4 h-4" aria-hidden="true" />
                 Share as Image
               </>
             )}

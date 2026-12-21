@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Sparkles, BarChart3, ArrowRight, PlayCircle, Brain, MessageSquare, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,28 +9,24 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FileDropzone } from '@/components/upload/file-dropzone';
 import { ImportProgressDisplay } from '@/components/upload/import-progress';
 import { ExportGuideButton, ExportGuideTooltip } from '@/components/home/export-guide';
-import { EXAMPLE_PREVIEWS, DEMO_BOOKS } from '@/lib/demo-data';
+import { EXAMPLE_PREVIEWS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
-import { saveBooks, getBookCount, clearBooks, clearAnalysis, loadDemoData, isDemoMode, clearDemoData } from '@/lib/storage';
+import { saveBooks, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
+import { useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
 import { startAnalysis, resetAnalysisState } from '@/lib/background-analysis';
 import { track } from '@vercel/analytics';
-import { Book, ImportProgress } from '@/lib/types';
+import { ImportProgress } from '@/lib/types';
 
 export default function HomePage() {
   const router = useRouter();
-  const [existingBookCount, setExistingBookCount] = useState(0);
-  const [isDemo, setIsDemo] = useState(false);
+  const existingBookCount = useStoredBooks().length;
+  const isDemo = useIsDemoMode();
   const [progress, setProgress] = useState<ImportProgress>({
     stage: 'idle',
     current: 0,
     total: 0,
     message: '',
   });
-  
-  useEffect(() => {
-    setExistingBookCount(getBookCount());
-    setIsDemo(isDemoMode());
-  }, []);
   
   const handleFileSelect = useCallback(async (file: File) => {
     setProgress({
@@ -61,49 +57,36 @@ export default function HomePage() {
         message: `Found ${result.books.length} books`,
       });
       
-      // Small delay for UX
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      setProgress({
-        stage: 'enriching',
-        current: 0,
-        total: result.books.length,
-        message: 'Processing book data...',
-      });
-      
-      const enrichedBooks = result.books;
+      const saved = saveBooks(result.books);
+      if (!saved.ok) {
+        setProgress({
+          stage: 'error',
+          current: 0,
+          total: 0,
+          message: saved.reason === 'quota'
+            ? 'Your library is too large to store in this browser.'
+            : 'Could not save your library in this browser.',
+        });
+        return;
+      }
+      const books = result.books;
 
-      setProgress({
-        stage: 'enriching',
-        current: enrichedBooks.length,
-        total: enrichedBooks.length,
-        message: 'Almost done...',
-      });
-      
-      // Save books to localStorage
-      saveBooks(enrichedBooks);
-      setExistingBookCount(enrichedBooks.length);
-      
       // Track CSV upload
-      const readCount = enrichedBooks.filter(b => b.exclusiveShelf === 'read').length;
-      track('csv_uploaded', { totalBooks: enrichedBooks.length, booksRead: readCount });
+      const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
+      track('csv_uploaded', { totalBooks: books.length, booksRead: readCount });
       
       // Start AI analysis in the background immediately
       resetAnalysisState();
-      startAnalysis(enrichedBooks);
+      startAnalysis(books);
       
       setProgress({
         stage: 'complete',
-        current: enrichedBooks.length,
-        total: enrichedBooks.length,
+        current: books.length,
+        total: books.length,
         message: 'Import complete! AI analysis starting in background...',
       });
-      
-      // Navigate to stats page after a brief delay
-      setTimeout(() => {
-        router.push('/stats');
-      }, 1500);
-      
+      router.push('/stats');
+
     } catch (error) {
       console.error('Import error:', error);
       setProgress({
@@ -123,8 +106,6 @@ export default function HomePage() {
     clearAnalysis();
     clearDemoData();
     resetAnalysisState();
-    setExistingBookCount(0);
-    setIsDemo(false);
     setProgress({
       stage: 'idle',
       current: 0,
@@ -135,13 +116,11 @@ export default function HomePage() {
 
   const handleTryDemo = useCallback(() => {
     loadDemoData();
-    setExistingBookCount(DEMO_BOOKS.length);
-    setIsDemo(true);
     track('demo_started');
     router.push('/stats');
   }, [router]);
   
-  const isProcessing = progress.stage === 'parsing' || progress.stage === 'enriching';
+  const isProcessing = progress.stage === 'parsing';
   
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">

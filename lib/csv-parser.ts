@@ -178,13 +178,11 @@ function processRow(row: GoodreadsRow): Book | null {
     isbn13: cleanIsbn(row['ISBN13']),
     myRating: parseRating(row['My Rating']),
     averageRating: parseRating(row['Average Rating']),
-    publisher: cleanText(row['Publisher']),
     pages: parsePages(row['Number of Pages']),
     yearPublished: parseYear(row['Year Published']),
     originalPublicationYear: parseYear(row['Original Publication Year']),
     dateRead: parseDate(row['Date Read']),
     dateAdded: parseDate(row['Date Added']),
-    bookshelves: cleanText(row['Bookshelves']),
     exclusiveShelf: parseExclusiveShelf(row['Exclusive Shelf']),
     myReview: cleanText(row['My Review']),
     // Filled in later from Open Library

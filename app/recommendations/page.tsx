@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { useCooldown } from '@/lib/use-cooldown';
 import { Sparkles, BookOpen, Loader2 } from 'lucide-react';
 import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
 import { postJson } from '@/lib/api-client';
@@ -25,9 +26,8 @@ export default function RecommendationsPage() {
   const [currentPrompt, setCurrentPrompt] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   
-  // Rate limiting state
-  const [lastRequestTime, setLastRequestTime] = useState<number>(0);
-  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
+  const cooldown = useCooldown(COOLDOWN_SECONDS);
+  const cooldownRemaining = cooldown.remaining;
   
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
@@ -36,14 +36,9 @@ export default function RecommendationsPage() {
   const handlePromptSubmit = useCallback(async (prompt: string) => {
     if (books.length === 0) return;
     
-    // Check cooldown
-    const now = Date.now();
-    const timeSinceLastRun = (now - lastRequestTime) / 1000;
-    if (lastRequestTime > 0 && timeSinceLastRun < COOLDOWN_SECONDS) {
-      return; // Still in cooldown
-    }
-    
-    setLastRequestTime(now);
+    if (cooldown.remaining > 0) return;
+
+    cooldown.start();
     setGenerating(true);
     setError(null);
     setCurrentPrompt(prompt);
@@ -62,25 +57,7 @@ export default function RecommendationsPage() {
     } finally {
       setGenerating(false);
     }
-  }, [books, lastRequestTime]);
-  
-  // Cooldown timer effect
-  useEffect(() => {
-    if (lastRequestTime === 0) return;
-    
-    const updateCooldown = () => {
-      const remaining = Math.max(0, COOLDOWN_SECONDS - (Date.now() - lastRequestTime) / 1000);
-      setCooldownRemaining(Math.ceil(remaining));
-    };
-    
-    const first = setTimeout(updateCooldown, 0);
-    const interval = setInterval(updateCooldown, 1000);
-    
-    return () => {
-      clearTimeout(first);
-      clearInterval(interval);
-    };
-  }, [lastRequestTime]);
+  }, [books, cooldown]);
   
   if (loading) {
     return (

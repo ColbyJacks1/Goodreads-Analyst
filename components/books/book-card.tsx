@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Star, BookOpen } from 'lucide-react';
+import { Star } from 'lucide-react';
 import { Book } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { formatGenreName } from '@/lib/genre-normalizer';
@@ -73,6 +73,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
         {/* Cover */}
         <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden">
           {coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain
             <img
               src={coverUrl}
               alt={book.title}
@@ -123,6 +124,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
                 <span className="text-3xl font-bold text-white/90">{getBookInitials(book.title)}</span>
               </div>
             )}
+            {/* eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain */}
             <img
               src={coverUrl}
               alt={book.title}

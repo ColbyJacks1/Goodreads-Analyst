@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { HelpCircle, ExternalLink, Download, Upload, CheckCircle, X, Smartphone, Apple, MonitorSmartphone } from 'lucide-react';
+import { HelpCircle, ExternalLink, Download, X, Smartphone, Apple, MonitorSmartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';

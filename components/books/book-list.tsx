@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, SortAsc, SortDesc, Filter } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Book } from '@/lib/types';
 import { BookCard } from './book-card';
 import { Input } from '@/components/ui/input';

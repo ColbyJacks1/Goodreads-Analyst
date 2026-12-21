@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Share2, Copy, Check, X, BookOpen, Flame, Image } from 'lucide-react';
+import { Share2, Copy, Check, X, BookOpen, Flame, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FullAnalysis, Book } from '@/lib/types';
@@ -299,7 +299,7 @@ function ShareModal({ analysis, books, onClose }: ShareCardProps) {
               </>
             ) : (
               <>
-                <Image className="w-4 h-4" />
+                <ImageIcon className="w-4 h-4" aria-hidden="true" />
                 Share as Image
               </>
             )}

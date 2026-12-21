@@ -1,15 +1,17 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { Calendar, BookOpen } from 'lucide-react';
-import { getBooks, getYearSummary, saveYearSummary } from '@/lib/storage';
+import { getYearSummary, saveYearSummary } from '@/lib/storage';
+import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
+import { useCooldown } from '@/lib/use-cooldown';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
 import { readYear } from '@/lib/dates';
 import { track } from '@vercel/analytics';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
-import { Book, YearStats } from '@/lib/types';
+import type { YearStats } from '@/lib/types';
 import { YearSelector } from '@/components/year-review/year-selector';
 import { YearStatsDisplay } from '@/components/year-review/year-stats';
 import { YearShareButton } from '@/components/year-review/year-share';
@@ -20,112 +22,61 @@ const COOLDOWN_SECONDS = 30;
 
 export default function YearReviewPage() {
   const router = useRouter();
-  const [books, setBooks] = useState<Book[]>([]);
-  const [years, setYears] = useState<number[]>([]);
-  const [selectedYear, setSelectedYear] = useState<number | null>(null);
-  const [yearStats, setYearStats] = useState<YearStats | null>(null);
-  const [yearSummary, setYearSummary] = useState<YearSummaryData | null>(null);
+  const isClient = useIsClient();
+  const books = useStoredBooks();
+  const years = useMemo(() => getYearsWithData(books), [books]);
+  const [pickedYear, setPickedYear] = useState<number | null>(null);
+  // Default to the most recent year
+  const selectedYear = pickedYear ?? years[0] ?? null;
+  const yearStats = useMemo<YearStats | null>(
+    () => (selectedYear && books.length > 0 ? calculateYearStats(books, selectedYear) : null),
+    [selectedYear, books],
+  );
+  // Summaries generated on this visit, by year. Older ones come from storage.
+  const [generated, setGenerated] = useState<Record<number, YearSummaryData>>({});
+  const yearSummary = useMemo(
+    () => (isClient && selectedYear ? generated[selectedYear] ?? getYearSummary(selectedYear) : null),
+    [isClient, selectedYear, generated],
+  );
   const [summaryLoading, setSummaryLoading] = useState(false);
-  const [summaryError, setSummaryError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  
-  // Rate limiting state
-  const [lastSummaryTime, setLastSummaryTime] = useState<number>(0);
-  const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
-  
+  const [error, setError] = useState<{ year: number; message: string } | null>(null);
+  const summaryError = error && error.year === selectedYear ? error.message : null;
+  const loading = !isClient;
+  const cooldown = useCooldown(COOLDOWN_SECONDS);
+
   useEffect(() => {
-    const storedBooks = getBooks();
-    if (storedBooks.length === 0) {
-      router.push('/');
-      return;
-    }
-    
-    setBooks(storedBooks);
-    
-    const availableYears = getYearsWithData(storedBooks);
-    setYears(availableYears);
-    
-    // Default to most recent year
-    if (availableYears.length > 0) {
-      setSelectedYear(availableYears[0]);
-    }
-    
-    setLoading(false);
-  }, [router]);
-  
-  // Calculate stats when year changes
-  useEffect(() => {
-    if (selectedYear && books.length > 0) {
-      const stats = calculateYearStats(books, selectedYear);
-      setYearStats(stats);
-      
-      // Load cached summary for this year
-      const cachedSummary = getYearSummary(selectedYear);
-      if (cachedSummary) {
-        setYearSummary(cachedSummary);
-      } else {
-        setYearSummary(null);
-      }
-      setSummaryError(null);
-    }
-  }, [selectedYear, books]);
-  
-  // Fetch AI summary for the year with rate limiting
+    if (isClient && books.length === 0) router.push('/');
+  }, [isClient, books.length, router]);
+
   const fetchYearSummary = useCallback(async () => {
     if (!selectedYear || books.length === 0) return;
-    
-    // Check cooldown (only applies if we already have a summary for this year)
-    if (yearSummary) {
-      const now = Date.now();
-      const timeSinceLastRun = (now - lastSummaryTime) / 1000;
-      if (lastSummaryTime > 0 && timeSinceLastRun < COOLDOWN_SECONDS) {
-        return; // Still in cooldown
-      }
-      setLastSummaryTime(now);
-    }
-    
-    // Get books for this year
-    const yearBooks = books.filter(book => {
-      return readYear(book.dateRead) === selectedYear;
-    });
-    
+    // The cooldown only applies to generating a summary again.
+    if (yearSummary && cooldown.remaining > 0) return;
+
+    const yearBooks = books.filter(book => readYear(book.dateRead) === selectedYear);
     if (yearBooks.length === 0) return;
-    
+
     setSummaryLoading(true);
-    setSummaryError(null);
-    
+    setError(null);
+
     try {
       const data = await postJson<Extract<YearSummaryResponse, { success: true }>>('/api/year-summary', {
         books: toPromptBooks(yearBooks),
         year: selectedYear,
       });
-      
-      setYearSummary(data.summary);
+      setGenerated(prev => ({ ...prev, [selectedYear]: data.summary }));
       saveYearSummary(selectedYear, data.summary);
-      setLastSummaryTime(Date.now());
+      cooldown.start();
       track('year_summary_generated', { year: selectedYear, bookCount: yearBooks.length });
-    } catch (error) {
-      setSummaryError(error instanceof Error ? error.message : 'Failed to connect to AI service');
+    } catch (err) {
+      setError({ year: selectedYear, message: err instanceof Error ? err.message : 'Failed to connect to AI service' });
     } finally {
       setSummaryLoading(false);
     }
-  }, [selectedYear, books, yearSummary, lastSummaryTime]);
-  
-  // Cooldown timer effect
-  useEffect(() => {
-    if (lastSummaryTime === 0) return;
-    
-    const updateCooldown = () => {
-      const remaining = Math.max(0, COOLDOWN_SECONDS - (Date.now() - lastSummaryTime) / 1000);
-      setCooldownRemaining(Math.ceil(remaining));
-    };
-    
-    updateCooldown();
-    const interval = setInterval(updateCooldown, 1000);
-    
-    return () => clearInterval(interval);
-  }, [lastSummaryTime]);
-  
+  }, [selectedYear, books, yearSummary, cooldown]);
+
+  const cooldownRemaining = cooldown.remaining;
+
   if (loading) {
     return (
       <div className="container mx-auto px-4 py-8 max-w-5xl">
@@ -176,7 +127,7 @@ export default function YearReviewPage() {
             <YearSelector
               years={years}
               selectedYear={selectedYear}
-              onYearChange={setSelectedYear}
+              onYearChange={setPickedYear}
             />
           )}
         </div>

@@ -9,13 +9,14 @@ export interface Book {
   isbn13: string | null;
   myRating: number | null;
   averageRating: number | null;
-  publisher: string | null;
+  // Read from the CSV by older versions. Not stored any more.
+  publisher?: string | null;
   pages: number | null;
   yearPublished: number | null;
   originalPublicationYear: number | null;
   dateRead: string | null;
   dateAdded: string | null;
-  bookshelves: string | null;
+  bookshelves?: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
   myReview: string | null;
   // From Open Library, filled in by lib/open-library.ts
@@ -90,7 +91,7 @@ export type {
 
 // Import progress
 export interface ImportProgress {
-  stage: 'idle' | 'parsing' | 'enriching' | 'complete' | 'error';
+  stage: 'idle' | 'parsing' | 'complete' | 'error';
   current: number;
   total: number;
   message: string;

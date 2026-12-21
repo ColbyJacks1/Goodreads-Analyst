@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Progress } from '@/components/ui/progress';
-import { CheckCircle2, Loader2, AlertCircle, BookOpen } from 'lucide-react';
+import { CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 import { ImportProgress } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -33,8 +33,6 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
     switch (progress.stage) {
       case 'parsing':
         return <Loader2 className="w-6 h-6 animate-spin text-primary" />;
-      case 'enriching':
-        return <BookOpen className="w-6 h-6 text-primary animate-pulse" />;
       case 'complete':
         return <CheckCircle2 className="w-6 h-6 text-green-500" />;
       case 'error':
@@ -48,8 +46,6 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
     switch (progress.stage) {
       case 'parsing':
         return 'Reading your library...';
-      case 'enriching':
-        return 'Processing book data...';
       case 'complete':
         return 'Import complete!';
       case 'error':
@@ -68,7 +64,7 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
       </div>
       
       {/* Progress bar */}
-      {(progress.stage === 'parsing' || progress.stage === 'enriching') && (
+      {progress.stage === 'parsing' && (
         <div className="space-y-2">
           <Progress value={percentage} className="h-2" />
           <div className="flex justify-between text-sm text-muted-foreground">
@@ -94,7 +90,7 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
       )}
       
       {/* Fun fact while waiting */}
-      {(progress.stage === 'parsing' || progress.stage === 'enriching') && (
+      {progress.stage === 'parsing' && (
         <div className="text-center p-4 bg-muted/50 rounded-lg">
           <p className="text-sm text-muted-foreground italic">
             💡 {randomFact}

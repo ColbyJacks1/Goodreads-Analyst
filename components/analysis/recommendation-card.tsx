@@ -25,6 +25,7 @@ export function RecommendationCard({ recommendation }: RecommendationCardProps) 
       <div className="flex flex-col sm:flex-row w-full">
         <div className="sm:w-32 flex-shrink-0 bg-muted">
           {coverUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain
             <img
               src={coverUrl}
               alt={`Cover of ${recommendation.title}`}

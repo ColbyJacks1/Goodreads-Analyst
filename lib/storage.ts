@@ -46,29 +46,52 @@ function notify(): void {
 // Books
 // ============================================
 
+export type SaveResult = { ok: true } | { ok: false; reason: 'quota' | 'unknown' };
+
+/** Longest review kept in storage. The AI only reads the first 300 characters. */
+export const MAX_STORED_REVIEW_CHARS = 2000;
+
+/** Drop fields nothing reads and cut long reviews, so big libraries fit in localStorage. */
+export function slimBook(book: Book): Book {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { description, coverUrl, publisher, bookshelves, ...rest } = book;
+  const review = rest.myReview;
+  return review && review.length > MAX_STORED_REVIEW_CHARS
+    ? { ...rest, myReview: review.slice(0, MAX_STORED_REVIEW_CHARS) }
+    : rest;
+}
+
+function isQuotaError(error: unknown): boolean {
+  if (!(error instanceof DOMException)) return false;
+  return error.name === 'QuotaExceededError'
+    || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+    || error.code === 22
+    || error.code === 1014;
+}
+
 /**
- * Save books to localStorage
- * Automatically exits demo mode when saving real user data
+ * Save books to localStorage. Saving real user data exits demo mode.
+ * A new upload also clears old results. Updating books (for example after
+ * looking up genres) passes clearExistingAnalysis = false and keeps them.
+ * Nothing else changes when the save fails.
  */
-export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingAnalysis: boolean = true): void {
-  if (!canUseStorage()) return;
+export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingAnalysis: boolean = true): SaveResult {
+  if (!canUseStorage()) return { ok: false, reason: 'unknown' };
 
   try {
-    // Exit demo mode when saving real user data
+    localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(books.map(slimBook)));
+    localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
     if (!isDemo) {
       localStorage.removeItem(DEMO_MODE_KEY);
-      // A new upload clears old results. Updating books (for example after
-      // fetching genres) passes clearExistingAnalysis = false and keeps them.
       if (clearExistingAnalysis) {
         localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
         localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
       }
     }
-
-    localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(books));
-    localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
+    return { ok: true };
   } catch (error) {
     console.error('Failed to save books to localStorage:', error);
+    return { ok: false, reason: isQuotaError(error) ? 'quota' : 'unknown' };
   } finally {
     notify();
   }
