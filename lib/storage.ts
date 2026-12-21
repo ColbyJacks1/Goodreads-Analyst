@@ -1,9 +1,12 @@
 // localStorage helpers for persisting book data and analysis
 
-import { Book, FullAnalysis, STORAGE_KEYS } from './types';
+import { Book, STORAGE_KEYS } from './types';
+import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
 import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR_SUMMARY } from './demo-data';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
+// Analysis was stored as raw text under this key before the v2 shape.
+const OLD_ANALYSIS_KEY = 'goodreads-analyzer-analysis';
 
 // True when localStorage is available (browser, or a test stub)
 function canUseStorage(): boolean {
@@ -128,6 +131,7 @@ export function clearBooks(): void {
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear books from localStorage:', error);
@@ -156,19 +160,73 @@ export function saveAnalysis(analysis: FullAnalysis): void {
 }
 
 /**
- * Get analysis results from localStorage
+ * Get analysis results from localStorage.
+ * Returns null if the stored value does not match the current shape, so a bad
+ * cache can never crash a card.
  */
 export function getAnalysis(): FullAnalysis | null {
   if (!canUseStorage()) return null;
-
+  
   try {
-    const stored = localStorage.getItem(STORAGE_KEYS.ANALYSIS);
-    if (!stored) return null;
-    return JSON.parse(stored) as FullAnalysis;
+    // Free the space used by the old format
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
+    return parseAnalysis(localStorage.getItem(STORAGE_KEYS.ANALYSIS));
   } catch (error) {
     console.error('Failed to get analysis from localStorage:', error);
     return null;
   }
+}
+
+/** Parse a stored analysis string. Null if missing or not the current shape. */
+export function parseAnalysis(stored: string | null): FullAnalysis | null {
+  if (!stored) return null;
+  try {
+    const parsed = fullAnalysis.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Parse a stored books string. Empty list if missing or broken. */
+export function parseBooks(stored: string | null): Book[] {
+  if (!stored) return [];
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? (parsed as Book[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Raw stored strings, for useSyncExternalStore snapshots (strings compare by value). */
+export function readRawBooks(): string | null {
+  return canUseStorage() ? localStorage.getItem(STORAGE_KEYS.BOOKS) : null;
+}
+
+let oldKeyRemoved = false;
+
+export function readRawAnalysis(): string | null {
+  if (!canUseStorage()) return null;
+  if (!oldKeyRemoved) {
+    // Free the space used by the old format, once per page load
+    oldKeyRemoved = true;
+    try {
+      localStorage.removeItem(OLD_ANALYSIS_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  return localStorage.getItem(STORAGE_KEYS.ANALYSIS);
+}
+
+/**
+ * Merge part of an analysis into what is stored, keeping the other parts.
+ */
+export function mergeAnalysis(part: Partial<FullAnalysis>): FullAnalysis {
+  const merged: FullAnalysis = { ...(getAnalysis() ?? {}), ...part, generatedAt: new Date().toISOString() };
+  saveAnalysis(merged);
+  return merged;
 }
 
 /**
@@ -240,6 +298,7 @@ export function clearDemoData(): void {
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear demo data:', error);
@@ -255,7 +314,7 @@ export function clearDemoData(): void {
 /**
  * Save a year summary to localStorage
  */
-export function saveYearSummary(year: number, summary: unknown): void {
+export function saveYearSummary(year: number, summary: YearSummaryData): void {
   if (!canUseStorage()) return;
 
   try {
@@ -270,15 +329,22 @@ export function saveYearSummary(year: number, summary: unknown): void {
 }
 
 /**
- * Get all year summaries from localStorage
+ * Get all year summaries from localStorage. Entries that do not match the
+ * current shape are skipped.
  */
-export function getYearSummaries(): Record<number, unknown> {
+export function getYearSummaries(): Record<number, YearSummaryData> {
   if (!canUseStorage()) return {};
-
+  
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.YEAR_SUMMARIES);
     if (!stored) return {};
-    return JSON.parse(stored);
+    const raw = JSON.parse(stored) as Record<string, unknown>;
+    const out: Record<number, YearSummaryData> = {};
+    for (const [year, value] of Object.entries(raw ?? {})) {
+      const parsed = yearSummary.safeParse(value);
+      if (parsed.success) out[Number(year)] = parsed.data;
+    }
+    return out;
   } catch (error) {
     console.error('Failed to get year summaries:', error);
     return {};
@@ -288,7 +354,7 @@ export function getYearSummaries(): Record<number, unknown> {
 /**
  * Get a specific year's summary from localStorage
  */
-export function getYearSummary(year: number): unknown | null {
+export function getYearSummary(year: number): YearSummaryData | null {
   const summaries = getYearSummaries();
   return summaries[year] || null;
 }

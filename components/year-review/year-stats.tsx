@@ -1,7 +1,7 @@
 'use client';
 
 import { YearStats } from '@/lib/types';
-import { YearSummaryData } from '@/app/api/year-summary/route';
+import type { YearSummaryData } from '@/lib/types';
 import { StatCard } from '@/components/stats/stat-card';
 import { TimelineChart } from '@/components/stats/timeline-chart';
 import { BookCard } from '@/components/books/book-card';

@@ -5,7 +5,7 @@ import { Share2, Copy, Check, X, BookOpen, Calendar, Image } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { YearStats } from '@/lib/types';
-import { YearSummaryData } from '@/app/api/year-summary/route';
+import type { YearSummaryData } from '@/lib/types';
 import html2canvas from 'html2canvas';
 
 interface YearShareButtonProps {

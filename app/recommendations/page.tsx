@@ -3,9 +3,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sparkles, BookOpen, Loader2 } from 'lucide-react';
-import { getBooks } from '@/lib/storage';
+import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
+import { postJson } from '@/lib/api-client';
+import { toPromptBooks } from '@/lib/ai/library';
 import { track } from '@vercel/analytics';
-import { Book, BookRecommendation } from '@/lib/types';
+import type { BookRecommendation, RecommendResponse } from '@/lib/types';
 import { PromptInput } from '@/components/recommendations/prompt-input';
 import { RecommendationResults } from '@/components/recommendations/recommendation-results';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,8 +17,9 @@ const COOLDOWN_SECONDS = 30;
 
 export default function RecommendationsPage() {
   const router = useRouter();
-  const [books, setBooks] = useState<Book[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isClient = useIsClient();
+  const books = useStoredBooks();
+  const loading = !isClient || books.length === 0;
   const [generating, setGenerating] = useState(false);
   const [recommendations, setRecommendations] = useState<BookRecommendation[]>([]);
   const [currentPrompt, setCurrentPrompt] = useState<string>('');
@@ -27,15 +30,8 @@ export default function RecommendationsPage() {
   const [cooldownRemaining, setCooldownRemaining] = useState<number>(0);
   
   useEffect(() => {
-    const storedBooks = getBooks();
-    if (storedBooks.length === 0) {
-      router.push('/');
-      return;
-    }
-    
-    setBooks(storedBooks);
-    setLoading(false);
-  }, [router]);
+    if (isClient && books.length === 0) router.push('/');
+  }, [isClient, books.length, router]);
   
   const handlePromptSubmit = useCallback(async (prompt: string) => {
     if (books.length === 0) return;
@@ -54,19 +50,12 @@ export default function RecommendationsPage() {
     setRecommendations([]);
     
     try {
-      const response = await fetch('/api/recommend', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ books, prompt }),
+      const data = await postJson<Extract<RecommendResponse, { success: true }>>('/api/recommend', {
+        books: toPromptBooks(books),
+        prompt,
       });
       
-      const data = await response.json();
-      
-      if (!data.success) {
-        throw new Error(data.error || 'Failed to generate recommendations');
-      }
-      
-      setRecommendations(data.recommendations || []);
+      setRecommendations(data.recommendations);
       track('recommendation_requested', { promptLength: prompt.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate recommendations');
@@ -84,10 +73,13 @@ export default function RecommendationsPage() {
       setCooldownRemaining(Math.ceil(remaining));
     };
     
-    updateCooldown();
+    const first = setTimeout(updateCooldown, 0);
     const interval = setInterval(updateCooldown, 1000);
     
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(first);
+      clearInterval(interval);
+    };
   }, [lastRequestTime]);
   
   if (loading) {

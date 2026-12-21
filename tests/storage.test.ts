@@ -2,9 +2,12 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { installMemoryStorage, loadFixtureBooks } from './helpers';
 import {
   saveBooks, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
-  clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe,
+  clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe, getAnalysis, clearAnalysis, mergeAnalysis,
 } from '@/lib/storage';
-import { DEMO_YEAR_SUMMARY } from '@/lib/demo-data';
+import { DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
+import { STORAGE_KEYS } from '@/lib/types';
+
+const summary = (headline: string) => ({ ...DEMO_YEAR_SUMMARY, headline });
 
 describe('storage', () => {
   beforeEach(() => {
@@ -15,20 +18,20 @@ describe('storage', () => {
 
   it('clears year summaries on a new upload', () => {
     saveBooks(books);
-    saveYearSummary(2024, { headline: 'old' });
+    saveYearSummary(2024, summary('old'));
     saveBooks(books);
     expect(getYearSummaries()).toEqual({});
   });
 
   it('keeps year summaries when only updating books (genre save)', () => {
     saveBooks(books);
-    saveYearSummary(2024, { headline: 'keep me' });
+    saveYearSummary(2024, summary('keep me'));
     saveBooks(books, false, false);
-    expect(getYearSummary(2024)).toEqual({ headline: 'keep me' });
+    expect(getYearSummary(2024)?.headline).toBe('keep me');
   });
 
   it('seeds the 2024 summary when loading demo data', () => {
-    saveYearSummary(2019, { headline: 'stale' });
+    saveYearSummary(2019, summary('stale'));
     loadDemoData();
     expect(isDemoMode()).toBe(true);
     expect(getYearSummaries()).toEqual({ 2024: DEMO_YEAR_SUMMARY });
@@ -40,9 +43,35 @@ describe('storage', () => {
     expect(getYearSummaries()).toEqual({});
     expect(hasBooks()).toBe(false);
     saveBooks(books);
-    saveYearSummary(2023, { headline: 'x' });
+    saveYearSummary(2023, summary('x'));
     clearBooks();
     expect(getYearSummaries()).toEqual({});
+  });
+
+  it('ignores an old-shape analysis under the v2 key and removes the old key', () => {
+    const storage = installMemoryStorage();
+    storage.setItem('goodreads-analyzer-analysis', JSON.stringify({ roast: { raw: '{}' } }));
+    storage.setItem(STORAGE_KEYS.ANALYSIS, JSON.stringify({ roast: { raw: '{"readerSummary":"x"}' } }));
+    expect(getAnalysis()).toBeNull();
+    expect(storage.getItem('goodreads-analyzer-analysis')).toBeNull();
+  });
+
+  it('reads back the demo analysis and merges sections', () => {
+    loadDemoData();
+    expect(getAnalysis()?.roast?.readerSummary).toBeTruthy();
+    clearAnalysis();
+    mergeAnalysis({ profile: DEMO_ANALYSIS.profile, insights: DEMO_ANALYSIS.insights });
+    mergeAnalysis({ roast: DEMO_ANALYSIS.roast });
+    const merged = getAnalysis();
+    expect(merged?.profile).toEqual(DEMO_ANALYSIS.profile);
+    expect(merged?.roast).toEqual(DEMO_ANALYSIS.roast);
+    expect(merged?.recommendations).toBeUndefined();
+  });
+
+  it('skips year summaries that are not the current shape', () => {
+    const storage = installMemoryStorage();
+    storage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ 2020: { headline: 'only' }, 2024: DEMO_YEAR_SUMMARY }));
+    expect(Object.keys(getYearSummaries())).toEqual(['2024']);
   });
 
   it('notifies subscribers on writes', () => {

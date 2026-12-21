@@ -1,128 +1,17 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useState } from 'react';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { BookOpen, Sparkles, ExternalLink } from 'lucide-react';
-import { BookRecommendation } from '@/lib/types';
-import ReactMarkdown from 'react-markdown';
-
-interface ParsedRecommendation {
-  title: string;
-  author: string;
-  whyThisBook: string;
-  connectionToReading: string;
-  themes: string[];
-}
-
-interface JSONResponse {
-  recommendations: ParsedRecommendation[];
-  genreExpansion: string;
-}
-
-function parseRecommendations(content: string): { recommendations: ParsedRecommendation[]; genreExpansion: string } {
-  // Try to parse as JSON first
-  try {
-    // Extract JSON from the content (might be wrapped in markdown code blocks)
-    let jsonStr = content;
-    
-    // Remove markdown code block if present
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) {
-      jsonStr = jsonMatch[1];
-    }
-    
-    // Try to find JSON object in the content
-    const objectMatch = jsonStr.match(/\{[\s\S]*\}/);
-    if (objectMatch) {
-      jsonStr = objectMatch[0];
-    }
-    
-    const parsed: JSONResponse = JSON.parse(jsonStr);
-    
-    if (parsed.recommendations && Array.isArray(parsed.recommendations)) {
-      return {
-        recommendations: parsed.recommendations.map(rec => ({
-          title: rec.title || '',
-          author: rec.author || '',
-          whyThisBook: rec.whyThisBook || '',
-          connectionToReading: rec.connectionToReading || '',
-          themes: Array.isArray(rec.themes) ? rec.themes : [],
-        })),
-        genreExpansion: parsed.genreExpansion || '',
-      };
-    }
-  } catch {
-    // JSON parsing failed, fall back to markdown parsing
-    console.log('JSON parsing failed, falling back to markdown parsing');
-  }
-  
-  // Fallback: Try markdown parsing for backwards compatibility
-  return parseMarkdownRecommendations(content);
-}
-
-function cleanText(text: string): string {
-  return text
-    .replace(/\*\*/g, '')
-    .replace(/\*/g, '')
-    .replace(/^[-•]\s*/gm, '')
-    .replace(/\n+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function parseMarkdownRecommendations(content: string): { recommendations: ParsedRecommendation[]; genreExpansion: string } {
-  const recommendations: ParsedRecommendation[] = [];
-  let genreExpansion = '';
-  
-  const genreMatch = content.match(/###?\s*Genre Expansion\s*([\s\S]*?)$/i);
-  if (genreMatch) {
-    genreExpansion = cleanText(genreMatch[1]);
-  }
-  
-  const sections = content.split(/(?:^|\n)###?\s*\d+\.\s*/);
-  
-  for (const section of sections) {
-    if (!section.trim()) continue;
-    if (section.toLowerCase().includes('genre expansion')) continue;
-    if (section.toLowerCase().startsWith('curated')) continue;
-    
-    const firstLineEnd = section.indexOf('\n');
-    const firstLine = firstLineEnd > 0 ? section.slice(0, firstLineEnd) : section;
-    
-    const titleMatch = firstLine.match(/^\*{0,2}([^*\n]+?)\*{0,2}\s+by\s+([^\n]+)/i);
-    if (!titleMatch) continue;
-    
-    const title = cleanText(titleMatch[1]);
-    const author = cleanText(titleMatch[2]);
-    
-    if (!title || !author) continue;
-    
-    recommendations.push({
-      title,
-      author,
-      whyThisBook: '',
-      connectionToReading: '',
-      themes: [],
-    });
-  }
-  
-  return { recommendations, genreExpansion };
-}
+import type { BookRecommendation, RecommendationsAnalysis } from '@/lib/types';
 
 interface RecommendationCardProps {
-  recommendation?: BookRecommendation;
-  rawContent?: string;
+  recommendation: BookRecommendation;
 }
 
-export function RecommendationCard({ recommendation, rawContent }: RecommendationCardProps) {
+export function RecommendationCard({ recommendation }: RecommendationCardProps) {
   const [imageError, setImageError] = useState(false);
-  
-  if (rawContent) {
-    return <RecommendationList content={rawContent} />;
-  }
-  
-  if (!recommendation) return null;
   
   const coverUrl = recommendation.coverUrl && !imageError 
     ? recommendation.coverUrl 
@@ -149,10 +38,10 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
         <div className="flex-1 min-w-0 p-4 space-y-3 overflow-hidden" style={{ maxWidth: 'calc(100% - 8rem)' }}>
           <div>
             <h3 className="font-bold text-xl text-foreground" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-              {recommendation.title?.replace(/\*/g, '')}
+              {recommendation.title}
             </h3>
             <p className="text-base text-foreground/70" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-              {recommendation.author?.replace(/\*/g, '')}
+              {recommendation.author}
             </p>
           </div>
           
@@ -160,7 +49,7 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
             <div>
               <p className="text-sm font-medium text-primary mb-1">Why this book:</p>
               <p className="text-base" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                {recommendation.whyThisBook.replace(/\*/g, '')}
+                {recommendation.whyThisBook}
               </p>
             </div>
           )}
@@ -169,7 +58,7 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
             <div>
               <p className="text-sm font-medium text-primary mb-1">Connection to your reading:</p>
               <p className="text-base text-foreground/75" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                {recommendation.connectionToReading.replace(/\*/g, '')}
+                {recommendation.connectionToReading}
               </p>
             </div>
           )}
@@ -178,7 +67,7 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
             <div className="p-3 bg-primary/5 rounded-lg border border-primary/10">
               <p className="text-sm font-medium text-primary mb-1">What to expect:</p>
               <p className="text-base text-foreground/80" style={{ wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
-                {recommendation.whatToExpect.replace(/\*/g, '')}
+                {recommendation.whatToExpect}
               </p>
             </div>
           )}
@@ -187,7 +76,7 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
             <div className="flex flex-wrap gap-1.5 max-w-full">
               {recommendation.themes.map((theme, i) => (
                 <Badge key={i} variant="secondary" className="text-sm max-w-full truncate">
-                  {theme.replace(/\*/g, '')}
+                  {theme}
                 </Badge>
               ))}
             </div>
@@ -198,7 +87,7 @@ export function RecommendationCard({ recommendation, rawContent }: Recommendatio
   );
 }
 
-function SingleRecommendationCard({ rec, index }: { rec: ParsedRecommendation; index: number }) {
+function SingleRecommendationCard({ rec, index }: { rec: BookRecommendation; index: number }) {
   const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(`${rec.title} ${rec.author} book`)}`;
   
   return (
@@ -213,9 +102,9 @@ function SingleRecommendationCard({ rec, index }: { rec: ParsedRecommendation; i
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h3 className="font-bold text-xl leading-tight text-foreground break-words">
-                  {rec.title.replace(/\*/g, '')}
+                  {rec.title}
                 </h3>
-                <p className="text-base text-foreground/70 mt-0.5 break-words">by {rec.author.replace(/\*/g, '')}</p>
+                <p className="text-base text-foreground/70 mt-0.5 break-words">by {rec.author}</p>
               </div>
               <a 
                 href={searchUrl}
@@ -236,7 +125,7 @@ function SingleRecommendationCard({ rec, index }: { rec: ParsedRecommendation; i
             <p className="text-sm font-semibold text-primary uppercase tracking-wide mb-1.5">
               Why this book
             </p>
-            <p className="text-base text-foreground/90 leading-relaxed break-words">{rec.whyThisBook.replace(/\*/g, '')}</p>
+            <p className="text-base text-foreground/90 leading-relaxed break-words">{rec.whyThisBook}</p>
           </div>
         )}
         
@@ -246,7 +135,7 @@ function SingleRecommendationCard({ rec, index }: { rec: ParsedRecommendation; i
             <p className="text-sm font-semibold text-primary uppercase tracking-wide mb-1.5">
               Connection to your reading
             </p>
-            <p className="text-base text-foreground/75 leading-relaxed break-words">{rec.connectionToReading.replace(/\*/g, '')}</p>
+            <p className="text-base text-foreground/75 leading-relaxed break-words">{rec.connectionToReading}</p>
           </div>
         )}
         
@@ -271,29 +160,9 @@ function SingleRecommendationCard({ rec, index }: { rec: ParsedRecommendation; i
   );
 }
 
-interface RecommendationListProps {
-  content: string;
-}
+type RecommendationListProps = RecommendationsAnalysis;
 
-export function RecommendationList({ content }: RecommendationListProps) {
-  const { recommendations, genreExpansion } = useMemo(() => parseRecommendations(content), [content]);
-  
-  if (recommendations.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-3 text-xl font-bold">
-            <Sparkles className="w-6 h-6 text-primary" />
-            Book Recommendations
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="prose prose-sm dark:prose-invert max-w-none whitespace-pre-wrap">
-          {content}
-        </CardContent>
-      </Card>
-    );
-  }
-  
+export function RecommendationList({ recommendations, genreExpansion }: RecommendationListProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -326,9 +195,9 @@ export function RecommendationList({ content }: RecommendationListProps) {
               </div>
               <div className="flex-1">
                 <h3 className="font-bold text-xl mb-3 text-primary">Expand Your Horizons</h3>
-                <div className="text-base text-foreground/80 leading-relaxed prose prose-base dark:prose-invert max-w-none prose-strong:text-primary prose-strong:font-semibold prose-em:text-foreground/90">
-                  <ReactMarkdown>{genreExpansion}</ReactMarkdown>
-                </div>
+                <p className="text-base text-foreground/80 leading-relaxed">
+                  {genreExpansion}
+                </p>
               </div>
             </div>
           </CardContent>

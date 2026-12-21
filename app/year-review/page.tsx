@@ -7,12 +7,14 @@ import { getBooks, getYearSummary, saveYearSummary } from '@/lib/storage';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
 import { readYear } from '@/lib/dates';
 import { track } from '@vercel/analytics';
+import { postJson } from '@/lib/api-client';
+import { toPromptBooks } from '@/lib/ai/library';
 import { Book, YearStats } from '@/lib/types';
 import { YearSelector } from '@/components/year-review/year-selector';
 import { YearStatsDisplay } from '@/components/year-review/year-stats';
 import { YearShareButton } from '@/components/year-review/year-share';
 import { Skeleton } from '@/components/ui/skeleton';
-import { YearSummaryData } from '@/app/api/year-summary/route';
+import type { YearSummaryData, YearSummaryResponse } from '@/lib/types';
 
 const COOLDOWN_SECONDS = 30;
 
@@ -60,7 +62,7 @@ export default function YearReviewPage() {
       // Load cached summary for this year
       const cachedSummary = getYearSummary(selectedYear);
       if (cachedSummary) {
-        setYearSummary(cachedSummary as YearSummaryData);
+        setYearSummary(cachedSummary);
       } else {
         setYearSummary(null);
       }
@@ -93,24 +95,17 @@ export default function YearReviewPage() {
     setSummaryError(null);
     
     try {
-      const response = await fetch('/api/year-summary', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ books: yearBooks, year: selectedYear }),
+      const data = await postJson<Extract<YearSummaryResponse, { success: true }>>('/api/year-summary', {
+        books: toPromptBooks(yearBooks),
+        year: selectedYear,
       });
       
-      const data = await response.json();
-      
-      if (data.success && data.summary) {
-        setYearSummary(data.summary);
-        saveYearSummary(selectedYear, data.summary);
-        setLastSummaryTime(Date.now());
-        track('year_summary_generated', { year: selectedYear, bookCount: yearBooks.length });
-      } else {
-        setSummaryError(data.error || 'Failed to generate summary');
-      }
+      setYearSummary(data.summary);
+      saveYearSummary(selectedYear, data.summary);
+      setLastSummaryTime(Date.now());
+      track('year_summary_generated', { year: selectedYear, bookCount: yearBooks.length });
     } catch (error) {
-      setSummaryError('Failed to connect to AI service');
+      setSummaryError(error instanceof Error ? error.message : 'Failed to connect to AI service');
     } finally {
       setSummaryLoading(false);
     }

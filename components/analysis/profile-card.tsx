@@ -1,6 +1,5 @@
 'use client';
 
-import { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { 
@@ -8,121 +7,26 @@ import {
   TrendingUp, BookOpen, Compass, Users, Shield, Lightbulb,
   Target, Home, Fingerprint
 } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
+import type { ProfileAnalysis } from '@/lib/types';
 
-interface DetailedSection {
-  title: string;
-  conclusion: string;
-  evidence: string[];
-  confidence: string;
-}
+type DetailedSection = ProfileAnalysis['detailedAnalysis'][number];
+type PersonalityData = ProfileAnalysis['personality'];
 
-interface PersonalityData {
-  myersBriggs?: {
-    type: string;
-    reasoning: string;
-  };
-  bigFive?: {
-    openness: string;
-    conscientiousness: string;
-    extraversion: string;
-    agreeableness: string;
-    neuroticism: string;
-  };
-}
+const DEMOGRAPHIC_LABELS: [keyof ProfileAnalysis['demographics'], string][] = [
+  ['ageLifeStage', 'Age & Life Stage'],
+  ['educationLevel', 'Education Level'],
+  ['professionalField', 'Professional Field'],
+  ['geographicLocation', 'Geographic Location'],
+  ['familyStatus', 'Family Status'],
+];
 
-interface ProfileData {
-  demographics: { label: string; value: string }[];
-  mindset: { label: string; value: string }[];
-  personality: PersonalityData | null;
-  detailedAnalysis: DetailedSection[];
-}
-
-interface JSONProfileResponse {
-  demographics?: {
-    ageLifeStage?: string;
-    educationLevel?: string;
-    professionalField?: string;
-    geographicLocation?: string;
-    familyStatus?: string;
-  };
-  mindset?: {
-    politicsValues?: string;
-    riskTolerance?: string;
-    learningStyle?: string;
-    informationDiet?: string;
-    lifeArc?: string;
-  };
-  personality?: {
-    myersBriggs?: {
-      type: string;
-      reasoning: string;
-    };
-    bigFive?: {
-      openness: string;
-      conscientiousness: string;
-      extraversion: string;
-      agreeableness: string;
-      neuroticism: string;
-    };
-  };
-  detailedAnalysis?: {
-    title: string;
-    conclusion: string;
-    evidence: string[];
-    confidence: string;
-  }[];
-}
-
-function parseProfile(content: string): ProfileData | null {
-  try {
-    let jsonStr = content;
-    
-    const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) {
-      jsonStr = jsonMatch[1];
-    }
-    
-    const objectMatch = jsonStr.match(/\{[\s\S]*\}/);
-    if (objectMatch) {
-      jsonStr = objectMatch[0];
-    }
-    
-    const parsed: JSONProfileResponse = JSON.parse(jsonStr);
-    
-    if (parsed.demographics || parsed.mindset || parsed.detailedAnalysis || parsed.personality) {
-      const demographics: { label: string; value: string }[] = [];
-      const mindset: { label: string; value: string }[] = [];
-      
-      if (parsed.demographics) {
-        if (parsed.demographics.ageLifeStage) demographics.push({ label: 'Age & Life Stage', value: parsed.demographics.ageLifeStage });
-        if (parsed.demographics.educationLevel) demographics.push({ label: 'Education Level', value: parsed.demographics.educationLevel });
-        if (parsed.demographics.professionalField) demographics.push({ label: 'Professional Field', value: parsed.demographics.professionalField });
-        if (parsed.demographics.geographicLocation) demographics.push({ label: 'Geographic Location', value: parsed.demographics.geographicLocation });
-        if (parsed.demographics.familyStatus) demographics.push({ label: 'Family Status', value: parsed.demographics.familyStatus });
-      }
-      
-      if (parsed.mindset) {
-        if (parsed.mindset.politicsValues) mindset.push({ label: 'Politics & Values', value: parsed.mindset.politicsValues });
-        if (parsed.mindset.riskTolerance) mindset.push({ label: 'Risk Tolerance', value: parsed.mindset.riskTolerance });
-        if (parsed.mindset.learningStyle) mindset.push({ label: 'Learning Style', value: parsed.mindset.learningStyle });
-        if (parsed.mindset.informationDiet) mindset.push({ label: 'Information Diet', value: parsed.mindset.informationDiet });
-        if (parsed.mindset.lifeArc) mindset.push({ label: 'Life Arc', value: parsed.mindset.lifeArc });
-      }
-      
-      return {
-        demographics,
-        mindset,
-        personality: parsed.personality || null,
-        detailedAnalysis: parsed.detailedAnalysis || [],
-      };
-    }
-  } catch {
-    console.log('JSON parsing failed for profile, falling back to markdown');
-  }
-  
-  return null;
-}
+const MINDSET_LABELS: [keyof ProfileAnalysis['mindset'], string][] = [
+  ['politicsValues', 'Politics & Values'],
+  ['riskTolerance', 'Risk Tolerance'],
+  ['learningStyle', 'Learning Style'],
+  ['informationDiet', 'Information Diet'],
+  ['lifeArc', 'Life Arc'],
+];
 
 function getIconForLabel(label: string): React.ReactNode {
   const labelLower = label.toLowerCase();
@@ -282,13 +186,9 @@ function PersonalityCard({ personality }: { personality: PersonalityData }) {
             </div>
             <div className="space-y-5">
               {bigFiveTraits.map(trait => {
-                const value = personality.bigFive?.[trait.key as keyof typeof personality.bigFive];
+                const value = personality.bigFive[trait.key as keyof PersonalityData['bigFive']];
                 if (!value) return null;
-                
-                // Extract just the level (High/Medium/Low) from the value
-                const level = value.split(' - ')[0] || value.split(':')[0] || value;
-                const explanation = value.includes(' - ') ? value.split(' - ').slice(1).join(' - ') : 
-                                   value.includes(':') ? value.split(':').slice(1).join(':') : '';
+                const { level, explanation } = value;
                 
                 return (
                   <div key={trait.key}>
@@ -303,7 +203,7 @@ function PersonalityCard({ personality }: { personality: PersonalityData }) {
                       <div className={`h-full ${getBigFiveColor(level)} ${getBigFiveWidth(level)} rounded-full transition-all`} />
                     </div>
                     {explanation && (
-                      <p className="text-base text-foreground/75 mt-2 leading-relaxed">{explanation.trim()}</p>
+                      <p className="text-base text-foreground/75 mt-2 leading-relaxed">{explanation}</p>
                     )}
                   </div>
                 );
@@ -317,107 +217,95 @@ function PersonalityCard({ personality }: { personality: PersonalityData }) {
 }
 
 interface ProfileCardProps {
-  content: string;
+  profile: ProfileAnalysis;
 }
 
-export function ProfileCard({ content }: ProfileCardProps) {
-  const profileData = useMemo(() => parseProfile(content), [content]);
+export function ProfileCard({ profile }: ProfileCardProps) {
+  const profileData = {
+    demographics: DEMOGRAPHIC_LABELS.map(([key, label]) => ({ label, value: profile.demographics[key] })).filter(item => item.value),
+    mindset: MINDSET_LABELS.map(([key, label]) => ({ label, value: profile.mindset[key] })).filter(item => item.value),
+    personality: profile.personality,
+    detailedAnalysis: profile.detailedAnalysis,
+  };
   
-  if (profileData) {
-    return (
-      <div className="space-y-6">
-        {/* AI Inference Intro */}
-        <div className="p-4 bg-gradient-to-r from-primary/5 to-primary/10 rounded-xl border border-primary/20">
-          <p className="text-base text-foreground/80 leading-relaxed">
-            <span className="font-semibold text-primary">AI Inference Experiment:</span> Based on your reading patterns, 
-            here&apos;s what the AI guessed about you. How accurate is it?
-          </p>
-        </div>
-        
-        {/* Personality - Show first as it's the new highlight */}
-        {profileData.personality && (profileData.personality.myersBriggs || profileData.personality.bigFive) && (
-          <PersonalityCard personality={profileData.personality} />
-        )}
-        
-        {/* Demographics */}
-        {profileData.demographics.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-3 text-xl font-bold">
-                <User className="w-6 h-6 text-blue-500" />
-                AI&apos;s Guess About You
-              </CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">
-                Inferred from your reading patterns — may be wildly off!
-              </p>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3">
-                {profileData.demographics.map((item, i) => (
-                  <DemographicItem key={i} label={item.label} value={item.value} />
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        
-        {/* Mindset */}
-        {profileData.mindset.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-3 text-xl font-bold">
-                <Brain className="w-6 h-6 text-purple-500" />
-                Mindset & Preferences
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-3">
-                {profileData.mindset.map((item, i) => (
-                  <DemographicItem key={i} label={item.label} value={item.value} />
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-        
-        {/* Detailed Analysis */}
-        {profileData.detailedAnalysis.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-center gap-4 mb-3">
-              <div className="p-3 rounded-lg bg-primary/10">
-                <Target className="w-6 h-6 text-primary" />
-              </div>
-              <div>
-                <h2 className="text-2xl font-bold">Detailed Analysis</h2>
-                <p className="text-base text-muted-foreground">
-                  In-depth insights across {profileData.detailedAnalysis.length} dimensions
-                </p>
-              </div>
-            </div>
-            
-            <div className="grid gap-4">
-              {profileData.detailedAnalysis.map((section, index) => (
-                <DetailedSectionCard key={index} section={section} />
+  return (
+    <div className="space-y-6">
+      {/* AI Inference Intro */}
+      <div className="p-4 bg-gradient-to-r from-primary/5 to-primary/10 rounded-xl border border-primary/20">
+        <p className="text-base text-foreground/80 leading-relaxed">
+          <span className="font-semibold text-primary">AI Inference Experiment:</span> Based on your reading patterns, 
+          here&apos;s what the AI guessed about you. How accurate is it?
+        </p>
+      </div>
+      
+      {/* Personality - Show first as it's the new highlight */}
+      {profileData.personality && (profileData.personality.myersBriggs || profileData.personality.bigFive) && (
+        <PersonalityCard personality={profileData.personality} />
+      )}
+      
+      {/* Demographics */}
+      {profileData.demographics.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-3 text-xl font-bold">
+              <User className="w-6 h-6 text-blue-500" />
+              AI&apos;s Guess About You
+            </CardTitle>
+            <p className="text-sm text-muted-foreground mt-1">
+              Inferred from your reading patterns — may be wildly off!
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3">
+              {profileData.demographics.map((item, i) => (
+                <DemographicItem key={i} label={item.label} value={item.value} />
               ))}
             </div>
+          </CardContent>
+        </Card>
+      )}
+      
+      {/* Mindset */}
+      {profileData.mindset.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-3 text-xl font-bold">
+              <Brain className="w-6 h-6 text-purple-500" />
+              Mindset & Preferences
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3">
+              {profileData.mindset.map((item, i) => (
+                <DemographicItem key={i} label={item.label} value={item.value} />
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+      
+      {/* Detailed Analysis */}
+      {profileData.detailedAnalysis.length > 0 && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4 mb-3">
+            <div className="p-3 rounded-lg bg-primary/10">
+              <Target className="w-6 h-6 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold">Detailed Analysis</h2>
+              <p className="text-base text-muted-foreground">
+                In-depth insights across {profileData.detailedAnalysis.length} dimensions
+              </p>
+            </div>
           </div>
-        )}
-      </div>
-    );
-  }
-  
-  // Fallback: Display raw markdown
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-3 text-xl font-bold">
-          <User className="w-6 h-6 text-primary" />
-          Reader Profile
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="prose prose-sm dark:prose-invert max-w-none">
-        <ReactMarkdown>{content}</ReactMarkdown>
-      </CardContent>
-    </Card>
+          
+          <div className="grid gap-4">
+            {profileData.detailedAnalysis.map((section, index) => (
+              <DetailedSectionCard key={index} section={section} />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

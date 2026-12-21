@@ -5,6 +5,7 @@ import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { MAX_PROMPT_CHARS } from '@/lib/ai/limits';
 
 interface PromptInputProps {
   onSubmit: (prompt: string) => void;
@@ -74,13 +75,18 @@ export function PromptInput({ onSubmit, disabled = false, cooldownRemaining = 0 
               isDisabled && 'opacity-50 cursor-not-allowed'
             )}
             rows={2}
+            maxLength={MAX_PROMPT_CHARS}
             disabled={isDisabled}
+            aria-describedby="prompt-counter"
           />
+          <p id="prompt-counter" className="text-xs text-muted-foreground text-right mt-1">
+            {prompt.length}/{MAX_PROMPT_CHARS}
+          </p>
         </div>
         <Button 
           type="submit" 
           disabled={!prompt.trim() || isDisabled}
-          className="h-auto"
+          className="h-auto self-start min-h-[3.25rem]"
         >
           {cooldownRemaining > 0 ? `${cooldownRemaining}s` : <Send className="w-4 h-4" />}
         </Button>

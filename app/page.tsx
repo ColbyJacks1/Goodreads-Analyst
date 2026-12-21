@@ -12,7 +12,7 @@ import { ExportGuideButton, ExportGuideTooltip } from '@/components/home/export-
 import { EXAMPLE_PREVIEWS, DEMO_BOOKS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
 import { saveBooks, getBookCount, clearBooks, clearAnalysis, loadDemoData, isDemoMode, clearDemoData } from '@/lib/storage';
-import { startBackgroundAnalysis, resetAnalysisState } from '@/lib/background-analysis';
+import { startAnalysis, resetAnalysisState } from '@/lib/background-analysis';
 import { track } from '@vercel/analytics';
 import { Book, ImportProgress } from '@/lib/types';
 
@@ -123,7 +123,8 @@ export default function HomePage() {
       track('csv_uploaded', { totalBooks: enrichedBooks.length, booksRead: readCount });
       
       // Start AI analysis in the background immediately
-      startBackgroundAnalysis(enrichedBooks);
+      resetAnalysisState();
+      startAnalysis(enrichedBooks);
       
       setProgress({
         stage: 'complete',

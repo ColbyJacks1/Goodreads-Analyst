@@ -68,89 +68,21 @@ export interface YearStats {
   shortestBook: Book | null;
 }
 
-// Analysis types
-export interface RoastAnalysis {
-  readerSummary: string;
-  roastBullets: string[];
-  readingHabits: {
-    mostReadGenre: string;
-    mostReadGenreComment: string;
-    readingSpeed: string;
-    readingSpeedComment: string;
-    ratingPattern: string;
-    ratingPatternComment: string;
-    bookSelectionMethod: string;
-    bookSelectionComment: string;
-  };
-  predictions: string[];
-}
-
-export interface BookRecommendation {
-  title: string;
-  author: string;
-  whyThisBook: string;
-  connectionToReading: string;
-  whatToExpect?: string;
-  themes: string[];
-  coverUrl?: string;
-}
-
-export interface RecommendationsAnalysis {
-  recommendations: BookRecommendation[];
-  genreExpansion: string;
-}
-
-export interface ProfileAnalysis {
-  demographics: {
-    ageLifeStage: string;
-    educationLevel: string;
-    professionalField: string;
-    geographicLocation: string;
-    familyStatus: string;
-  };
-  mindset: {
-    politicsValues: string;
-    riskTolerance: string;
-    learningStyle: string;
-    informationDiet: string;
-    lifeArc: string;
-  };
-  detailedAnalysis: string;
-}
-
-export interface InsightsAnalysis {
-  literaryPortrait: string;
-  dominantThemes: string;
-  readingTimeline: string;
-  personalityType: string;
-  intellectualProfile: string;
-}
-
-// Raw analysis format (as returned from API)
-export interface RawAnalysisSection {
-  raw: string;
-}
-
-export interface FullAnalysis {
-  roast?: RoastAnalysis | RawAnalysisSection;
-  recommendations?: RecommendationsAnalysis | RawAnalysisSection;
-  profile?: ProfileAnalysis | RawAnalysisSection;
-  insights?: InsightsAnalysis | RawAnalysisSection;
-  generatedAt?: string;
-}
-
-// API types
-export interface AnalyzeResponse {
-  success: boolean;
-  analysis?: Partial<FullAnalysis>;
-  error?: string;
-}
-
-export interface RecommendResponse {
-  success: boolean;
-  recommendations?: BookRecommendation[];
-  error?: string;
-}
+// Analysis types come from the zod schemas (one source of truth)
+export type {
+  RoastAnalysis,
+  BookRecommendation,
+  RecommendationsAnalysis,
+  ProfileAnalysis,
+  InsightsAnalysis,
+  FullAnalysis,
+  YearSummaryData,
+  YearSummaryTheme,
+  AnalyzeResponse,
+  RecommendResponse,
+  YearSummaryResponse,
+  LibraryMeta,
+} from './ai/schemas';
 
 // Import progress
 export interface ImportProgress {
@@ -163,7 +95,7 @@ export interface ImportProgress {
 // Storage keys
 export const STORAGE_KEYS = {
   BOOKS: 'goodreads-analyzer-books',
-  ANALYSIS: 'goodreads-analyzer-analysis',
+  ANALYSIS: 'goodreads-analyzer-analysis-v2',
   YEAR_SUMMARIES: 'goodreads-analyzer-year-summaries',
   LAST_UPDATED: 'goodreads-analyzer-last-updated',
 } as const;
