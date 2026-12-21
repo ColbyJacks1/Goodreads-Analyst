@@ -11,6 +11,7 @@
 import { clean, libraryBlock, yearBlock, type PromptBook } from './library';
 import type { ExcludedBook } from './exclude';
 import { rewriteBlock, type RewritePlan } from './rewrite';
+import { habitsBlock, type PromptHabits } from './habits';
 import type { AnalysisSection } from './schemas';
 
 export interface Prompt {
@@ -52,12 +53,25 @@ function join(...parts: string[]): string {
   return parts.filter(Boolean).join('\n\n');
 }
 
-/** Library first, then the task, then the rewrite block when there is one. */
-function withRewrite(books: PromptBook[], task: string, section: AnalysisSection, rewrite: RewritePlan | null): Prompt {
-  return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task, rewrite ? rewriteBlock(section, rewrite) : '') };
+/**
+ * Library first, then the reading habits when the library has Readwise
+ * sessions, then the task, then the rewrite block when there is one.
+ */
+function withRewrite(
+  books: PromptBook[], task: string, section: AnalysisSection, rewrite: RewritePlan | null, habits: PromptHabits | null = null,
+): Prompt {
+  return {
+    system: SYSTEM_INSTRUCTION,
+    user: join(libraryBlock(books), habits ? habitsBlock(habits) : '', task, rewrite ? rewriteBlock(section, rewrite) : ''),
+  };
 }
 
-export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
+/** A task line that only appears when there is a habits block. */
+function habitsLine(habits: PromptHabits | null, line: string): string[] {
+  return habits ? [line] : [];
+}
+
+export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | null = null, habits: PromptHabits | null = null): Prompt {
   const task = [
     'TASK: You are "The Literary Analyst." Deliver a witty, affectionate roast of the user\'s reading habits.',
     '',
@@ -68,10 +82,11 @@ export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | nul
     '- Keep it about books and the patterns the books reveal: genre obsessions, rating patterns, TBR pile size, reading speed, predictable picks, books they gave up on, books they keep rereading, ratings that fight the Goodreads crowd, and what their own shelf names give away.',
     '- The roast should reference specific books, authors or patterns from their data.',
     '- Write 3 to 5 roast bullets and 2 to 4 predictions.',
+    ...habitsLine(habits, '- The READING HABITS block shows when, where and how fast they read. Use it for at most one roast bullet and one prediction, or to sharpen a joke about the books. The books stay the main target. Never mention the block itself.'),
     '',
     'Use READ, READING NOW and TO-READ books to understand their taste. Their favorites (5 stars, rereads, shelves like favs) and the books they gave up on say the most.',
   ].join('\n');
-  return withRewrite(books, task, 'roast', rewrite);
+  return withRewrite(books, task, 'roast', rewrite, habits);
 }
 
 export function buildPicksPrompt(books: PromptBook[], exclude: ExcludedBook[] = [], rewrite: RewritePlan | null = null): Prompt {
@@ -94,9 +109,10 @@ const PSYCHOLOGIST = [
   'Be thoughtful and evidence-based, and reference specific books from their data. Their own shelf names, their rereads, the books they gave up on and their longer reviews are the strongest evidence.',
 ];
 
-export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
+export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | null = null, habits: PromptHabits | null = null): Prompt {
   const task = [
     ...PSYCHOLOGIST,
+    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for age and life stage, family status, lifestyle and conscientiousness. Mention a habit where it truly helps, but base every conclusion on the books first. Never mention the block itself.'),
     'Analyze the user\'s reading data to create a detailed personal profile with inferences about demographics, values and lifestyle, and to infer their Myers-Briggs type and Big Five personality traits.',
     '',
     'REQUIREMENTS:',
@@ -106,18 +122,19 @@ export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | n
     '- Provide all 5 Big Five traits, each with a level of High, Medium or Low and a brief explanation.',
     '- Provide 5 detailed analysis sections, titled "Age and Life Stage", "Professional & Career", "Values & Worldview", "Personality Traits" and "Lifestyle & Interests", each with a conclusion, evidence that names specific books, and a confidence of high, medium or low.',
   ].join('\n');
-  return withRewrite(books, task, 'profile', rewrite);
+  return withRewrite(books, task, 'profile', rewrite, habits);
 }
 
-export function buildInsightsPrompt(books: PromptBook[], rewrite: RewritePlan | null = null): Prompt {
+export function buildInsightsPrompt(books: PromptBook[], rewrite: RewritePlan | null = null, habits: PromptHabits | null = null): Prompt {
   const task = [
     ...PSYCHOLOGIST,
+    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for the reader archetype and hidden patterns. Mention a habit where it truly helps, but base every insight on the books first. Never mention the block itself.'),
     'Provide deep psychological insights about the user\'s literary identity and inner life.',
     '',
     'REQUIREMENTS:',
     '- Provide all 7 insight fields.',
   ].join('\n');
-  return withRewrite(books, task, 'insights', rewrite);
+  return withRewrite(books, task, 'insights', rewrite, habits);
 }
 
 export function buildRecommendPrompt(books: PromptBook[], request: string, exclude: ExcludedBook[] = []): Prompt {

@@ -27,7 +27,7 @@ const DEVICE_LABEL: Record<SessionDevice, string> = {
   other: 'Other',
 };
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Monday first */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
