@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 interface YearSelectorProps {
   years: number[];
@@ -14,23 +8,29 @@ interface YearSelectorProps {
   onYearChange: (year: number) => void;
 }
 
+/** One pill per year with read dates, newest first. Scrolls sideways on a phone. */
 export function YearSelector({ years, selectedYear, onYearChange }: YearSelectorProps) {
   return (
-    <Select 
-      value={selectedYear.toString()} 
-      onValueChange={(value) => onYearChange(parseInt(value))}
-    >
-      <SelectTrigger className="w-[140px]">
-        <SelectValue placeholder="Select year" />
-      </SelectTrigger>
-      <SelectContent>
-        {years.map((year) => (
-          <SelectItem key={year} value={year.toString()}>
-            {year}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div role="group" aria-label="Pick a year" className="-mx-4 overflow-x-auto px-4 pb-1">
+      <div className="flex w-max gap-2">
+        {years.map(year => {
+          const active = year === selectedYear;
+          return (
+            <button
+              key={year}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onYearChange(year)}
+              className={cn(
+                'min-h-11 rounded-full border-2 border-ink px-4 text-sm font-semibold transition-colors',
+                active ? 'bg-ink text-white' : 'bg-white text-ink hover:bg-sand',
+              )}
+            >
+              {year}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
-

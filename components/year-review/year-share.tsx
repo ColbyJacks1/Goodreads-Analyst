@@ -51,14 +51,9 @@ export function YearShareButton({ stats, summary }: YearShareButtonProps) {
   
   return (
     <>
-      <Button 
-        variant="outline" 
-        size="sm" 
-        onClick={() => setShowModal(true)}
-        className="gap-2"
-      >
+      <Button onClick={() => setShowModal(true)} className="gap-2">
         <Share2 className="w-4 h-4" />
-        Share
+        Share my year
       </Button>
       
       {showModal && (

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ratingWord, ratingLine, genreTakeaway, yearTakeaway, decadeTakeaway, paceTakeaway, takeawaysFor,
+  yearChangeLine, busiestMonth,
 } from '@/lib/takeaways';
 import { calculateStats } from '@/lib/stats';
 import { loadFixtureBooks } from './helpers';
@@ -76,5 +77,28 @@ describe('takeawaysFor', () => {
     expect(t.rating?.line).toMatch(/^\d+ of \d+ books got 4 or 5 stars\.$/);
     expect(t.year).toMatch(/^\d+ in \d{4}/);
     expect(t.decade).toMatch(/^Mostly /);
+  });
+});
+
+describe('yearChangeLine', () => {
+  it('says up, down or same against the year before', () => {
+    expect(yearChangeLine(20, 12, 2023)).toBe('Up from 12 books in 2023');
+    expect(yearChangeLine(5, 1, 2023)).toBe('Up from 1 book in 2023');
+    expect(yearChangeLine(8, 12, 2023)).toBe('Down from 12 books in 2023');
+    expect(yearChangeLine(12, 12, 2023)).toBe('Same as 2023');
+  });
+  it('skips the line when the year before has no books', () => {
+    expect(yearChangeLine(12, 0, 2023)).toBeNull();
+  });
+});
+
+describe('busiestMonth', () => {
+  it('names the month with the most books, first on a tie', () => {
+    expect(busiestMonth([
+      { month: 'Jan', count: 1 }, { month: 'Feb', count: 3 }, { month: 'Mar', count: 3 },
+    ])).toEqual({ month: 'February', count: 3, ties: 2, active: 3 });
+  });
+  it('is null when every month is empty', () => {
+    expect(busiestMonth([{ month: 'Jan', count: 0 }])).toBeNull();
   });
 });

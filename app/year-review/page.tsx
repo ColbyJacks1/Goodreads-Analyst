@@ -1,22 +1,21 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Calendar, BookOpen } from 'lucide-react';
+import { track } from '@vercel/analytics';
 import { getYearSummary, saveYearSummary } from '@/lib/storage';
 import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
 import { useCooldown } from '@/lib/use-cooldown';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
 import { readYear } from '@/lib/dates';
-import { track } from '@vercel/analytics';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
-import type { YearStats } from '@/lib/types';
+import type { YearStats, YearSummaryData, YearSummaryResponse } from '@/lib/types';
 import { YearSelector } from '@/components/year-review/year-selector';
 import { YearStatsDisplay } from '@/components/year-review/year-stats';
 import { YearShareButton } from '@/components/year-review/year-share';
+import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { YearSummaryData, YearSummaryResponse } from '@/lib/types';
 
 const COOLDOWN_SECONDS = 30;
 
@@ -26,10 +25,14 @@ export default function YearReviewPage() {
   const books = useStoredBooks();
   const years = useMemo(() => getYearsWithData(books), [books]);
   const [pickedYear, setPickedYear] = useState<number | null>(null);
-  // Default to the most recent year
-  const selectedYear = pickedYear ?? years[0] ?? null;
+  // Newest year unless the user picked one.
+  const selectedYear = pickedYear !== null && years.includes(pickedYear) ? pickedYear : years[0] ?? null;
   const yearStats = useMemo<YearStats | null>(
     () => (selectedYear && books.length > 0 ? calculateYearStats(books, selectedYear) : null),
+    [selectedYear, books],
+  );
+  const previousBooks = useMemo(
+    () => (selectedYear && books.length > 0 ? calculateYearStats(books, selectedYear - 1).booksRead : 0),
     [selectedYear, books],
   );
   // Summaries generated on this visit, by year. Older ones come from storage.
@@ -38,121 +41,108 @@ export default function YearReviewPage() {
     () => (isClient && selectedYear ? generated[selectedYear] ?? getYearSummary(selectedYear) : null),
     [isClient, selectedYear, generated],
   );
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [loadingYear, setLoadingYear] = useState<number | null>(null);
+  const summaryLoading = loadingYear !== null && loadingYear === selectedYear;
   const [error, setError] = useState<{ year: number; message: string } | null>(null);
   const summaryError = error && error.year === selectedYear ? error.message : null;
-  const loading = !isClient;
   const cooldown = useCooldown(COOLDOWN_SECONDS);
 
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
 
-  const fetchYearSummary = useCallback(async () => {
+  const fetchYearSummary = async () => {
     if (!selectedYear || books.length === 0) return;
-    // The cooldown only applies to generating a summary again.
-    if (yearSummary && cooldown.remaining > 0) return;
+    // One AI request every 30 seconds, for any year.
+    if (cooldown.remaining > 0 || loadingYear !== null) return;
 
-    const yearBooks = books.filter(book => readYear(book.dateRead) === selectedYear);
+    const year = selectedYear;
+    const yearBooks = books.filter(book => readYear(book.dateRead) === year);
     if (yearBooks.length === 0) return;
 
-    setSummaryLoading(true);
+    setLoadingYear(year);
     setError(null);
 
     try {
       const data = await postJson<Extract<YearSummaryResponse, { success: true }>>('/api/year-summary', {
         books: toPromptBooks(yearBooks),
-        year: selectedYear,
+        year,
       });
-      setGenerated(prev => ({ ...prev, [selectedYear]: data.summary }));
-      saveYearSummary(selectedYear, data.summary);
-      cooldown.start();
-      track('year_summary_generated', { year: selectedYear, bookCount: yearBooks.length });
+      setGenerated(prev => ({ ...prev, [year]: data.summary }));
+      saveYearSummary(year, data.summary);
+      track('year_summary_generated', { year, bookCount: yearBooks.length });
     } catch (err) {
-      setError({ year: selectedYear, message: err instanceof Error ? err.message : 'Failed to connect to AI service' });
+      setError({ year, message: err instanceof Error ? err.message : 'Could not reach the AI. Try again in a moment.' });
     } finally {
-      setSummaryLoading(false);
+      cooldown.start();
+      setLoadingYear(null);
     }
-  }, [selectedYear, books, yearSummary, cooldown]);
+  };
 
-  const cooldownRemaining = cooldown.remaining;
-
-  if (loading) {
+  if (!isClient) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
-        <Skeleton className="h-10 w-64 mb-6" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-32" />
-          ))}
-        </div>
-        <Skeleton className="h-[400px]" />
+      <div className="container mx-auto max-w-5xl px-4 py-8">
+        <Skeleton className="mb-4 h-12 w-72" />
+        <Skeleton className="mb-8 h-11 w-64" />
+        <Skeleton className="h-[320px]" />
       </div>
     );
   }
-  
-  if (years.length === 0) {
+
+  if (books.length === 0) return null;
+
+  if (years.length === 0 || !selectedYear) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-5xl">
-        <div className="text-center py-16">
-          <Calendar className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-          <h2 className="text-xl font-semibold mb-2">No Reading Data Found</h2>
-          <p className="text-muted-foreground">
-            We couldn&apos;t find any books with read dates in your library.
+      <div className="container mx-auto max-w-3xl px-4 py-12">
+        <Tile tone="sun">
+          <h1 className="text-[32px] font-extrabold leading-tight">No read dates yet</h1>
+          <p className="mt-2 text-base">
+            Your export has no dates read, so there is no year to look back on. Add dates on Goodreads and upload your file again.
           </p>
-        </div>
+        </Tile>
       </div>
     );
   }
-  
+
+  const title = yearSummary?.headline || `Your ${selectedYear} in books`;
+
   return (
-    <div className="container mx-auto px-4 py-8 max-w-5xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
-            <Calendar className="w-8 h-8 text-primary" />
-            Year in Review
-          </h1>
-          <p className="text-muted-foreground">
-            A look back at your reading journey
-          </p>
-        </div>
-        
-        <div className="flex items-center gap-3">
+    <div className="pb-4">
+      <header className="container mx-auto max-w-5xl px-4 pt-8 pb-8">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <YearSelector years={years} selectedYear={selectedYear} onYearChange={setPickedYear} />
+          </div>
           {yearStats && yearStats.booksRead > 0 && (
-            <YearShareButton stats={yearStats} summary={yearSummary} />
-          )}
-          {selectedYear && (
-            <YearSelector
-              years={years}
-              selectedYear={selectedYear}
-              onYearChange={setPickedYear}
-            />
+            <div className="shrink-0">
+              <YearShareButton stats={yearStats} summary={yearSummary} />
+            </div>
           )}
         </div>
-      </div>
-      
-      {/* Year Stats */}
+        <p className="eyebrow mt-8">Your {selectedYear} in books</p>
+        <h1 className="mt-2 text-[36px] font-extrabold leading-[1.05] md:text-[56px]">{title}</h1>
+        {yearSummary?.overview && (
+          <p className="mt-3 max-w-3xl text-lg text-ink-muted">{yearSummary.overview}</p>
+        )}
+      </header>
+
       {yearStats && yearStats.booksRead > 0 ? (
-        <YearStatsDisplay 
-          stats={yearStats} 
+        <YearStatsDisplay
+          stats={yearStats}
+          previousBooks={previousBooks}
           summary={yearSummary}
           summaryLoading={summaryLoading}
           summaryError={summaryError}
           onGenerateSummary={fetchYearSummary}
-          cooldownRemaining={cooldownRemaining}
+          cooldownRemaining={cooldown.remaining}
         />
-      ) : yearStats ? (
-        <div className="text-center py-16">
-          <BookOpen className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
-          <h2 className="text-xl font-semibold mb-2">No Books Read in {selectedYear}</h2>
-          <p className="text-muted-foreground">
-            Try selecting a different year.
-          </p>
+      ) : (
+        <div className="container mx-auto max-w-5xl px-4">
+          <Tile tone="sun">
+            <p className="text-lg">No books read in {selectedYear}. Pick another year.</p>
+          </Tile>
         </div>
-      ) : null}
+      )}
     </div>
   );
 }
-

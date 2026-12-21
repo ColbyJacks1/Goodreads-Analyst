@@ -75,3 +75,40 @@ export function takeawaysFor(stats: BookStats): Takeaways {
     pace: stats.readingPace.booksWithPaceData > 0 ? paceTakeaway(stats.readingPace.averageDaysToRead) : null,
   };
 }
+
+function books(n: number): string {
+  return `${n.toLocaleString()} ${n === 1 ? 'book' : 'books'}`;
+}
+
+/** "Up from 12 books in 2023", "Down from ...", "Same as 2023". Null when the year before has no books. */
+export function yearChangeLine(current: number, previous: number, previousYear: number): string | null {
+  if (previous <= 0) return null;
+  if (current > previous) return `Up from ${books(previous)} in ${previousYear}`;
+  if (current < previous) return `Down from ${books(previous)} in ${previousYear}`;
+  return `Same as ${previousYear}`;
+}
+
+const FULL_MONTHS: Record<string, string> = {
+  Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', May: 'May', Jun: 'June',
+  Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December',
+};
+
+/**
+ * The month with the most books, the first one on a tie. `ties` counts the months
+ * that share that top count, and `active` the months with any book. Null when no month has a book.
+ */
+export function busiestMonth(monthly: { month: string; count: number }[]):
+  { month: string; count: number; ties: number; active: number } | null {
+  let best: { month: string; count: number } | null = null;
+  for (const m of monthly) {
+    if (m.count > 0 && (!best || m.count > best.count)) best = m;
+  }
+  if (!best) return null;
+  const top = best.count;
+  return {
+    month: FULL_MONTHS[best.month] ?? best.month,
+    count: top,
+    ties: monthly.filter(m => m.count === top).length,
+    active: monthly.filter(m => m.count > 0).length,
+  };
+}

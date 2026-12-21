@@ -30,6 +30,8 @@ interface StorySectionProps {
   gridClassName?: string;
   /** Title size in tile mode. */
   tileTitleClassName?: string;
+  /** Title size in band mode, for long titles such as AI sentences. */
+  bandTitleClassName?: string;
   /** Stack the detail under the text in a band, instead of beside it. */
   stacked?: boolean;
   className?: string;
@@ -42,7 +44,7 @@ interface StorySectionProps {
  */
 export function StorySection({
   tone, eyebrow, title, sub, children, layout = 'responsive', gridClassName,
-  tileTitleClassName = 'lg:text-[26px]', stacked = false, className, id,
+  tileTitleClassName = 'lg:text-[26px]', bandTitleClassName, stacked = false, className, id,
 }: StorySectionProps) {
   const responsive = layout === 'responsive';
   const headingId = id ? `${id}-heading` : undefined;
@@ -71,6 +73,7 @@ export function StorySection({
             id={headingId}
             className={cn(
               'mt-3 font-extrabold text-[40px] md:text-[64px]',
+              bandTitleClassName,
               responsive && tileTitleClassName,
               'leading-[1.02]',
               responsive && 'lg:mt-2 lg:leading-[1.08]',
