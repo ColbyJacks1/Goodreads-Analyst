@@ -8,6 +8,7 @@ import { useIsClient, useStoredBooks, useStoredSessions } from '@/lib/storage-ho
 import { useCooldown } from '@/lib/use-cooldown';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
 import { calculateSessionStats, sessionsInYear } from '@/lib/sessions';
+import { readingHabits } from '@/lib/ai/habits';
 import { readYear } from '@/lib/dates';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
@@ -68,11 +69,14 @@ export default function YearReviewPage() {
 
     setLoadingYear(year);
     setError(null);
+    // A short summary of this year's Readwise reading sessions. Left out when there are none.
+    const habits = readingHabits(sessionsInYear(sessions, year), books);
 
     try {
       const data = await postJson<Extract<YearSummaryResponse, { success: true }>>('/api/year-summary', {
         books: toPromptBooks(yearBooks),
         year,
+        ...(habits ? { habits } : {}),
       });
       setGenerated(prev => ({ ...prev, [year]: data.summary }));
       saveYearSummary(year, data.summary);

@@ -160,7 +160,7 @@ export function buildRecommendPrompt(books: PromptBook[], request: string, exclu
   return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task, requestBlock) };
 }
 
-export function buildYearPrompt(books: PromptBook[], year: number): Prompt {
+export function buildYearPrompt(books: PromptBook[], year: number, habits: PromptHabits | null = null): Prompt {
   const task = [
     `TASK: You are a thoughtful literary analyst reflecting on the user's reading year ${year}.`,
     'Find the deeper meaning, connections and patterns in their reading choices. Do not just list what they read: illuminate WHY these books might have resonated and what they reveal about the user\'s intellectual and emotional journey that year. Look for:',
@@ -178,6 +178,7 @@ export function buildYearPrompt(books: PromptBook[], year: number): Prompt {
     '- Be warm but not saccharine: thoughtful reflection, not empty praise.',
     '- Give 3 to 4 key themes that truly stand out.',
     '- If they only read a few books, acknowledge this and still find meaning in the choices.',
+    ...habitsLine(habits, `- The READING HABITS IN ${year} block shows when, on what device and how fast they read that year. Weave in a habit where it adds to the picture of the year, for example in the overview, emotional journey or reader portrait. The books stay the focus. Never mention the block itself.`),
   ].join('\n');
-  return { system: SYSTEM_INSTRUCTION, user: join(yearBlock(books, year), task) };
+  return { system: SYSTEM_INSTRUCTION, user: join(yearBlock(books, year), habits ? habitsBlock(habits, year) : '', task) };
 }

@@ -7,6 +7,7 @@ import { buildYearPrompt } from '@/lib/ai/prompts';
 import { yearSummary, type YearSummaryResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
 import { readJsonBody, readBookArray } from '@/lib/ai/request';
+import { readHabits } from '@/lib/ai/habits';
 
 export const maxDuration = 60;
 
@@ -21,7 +22,9 @@ export async function POST(request: Request): Promise<NextResponse<YearSummaryRe
     const books = yearBooks(readBookArray(body), year);
     if (books.length === 0) throw new AiError('bad_request', `No books read in ${year} were found.`);
 
-    const { system, user } = buildYearPrompt(books, year);
+    // That year's reading sessions, summed up. Only sent for libraries with Readwise sessions.
+    const habits = readHabits(body.habits);
+    const { system, user } = buildYearPrompt(books, year, habits);
     const summary = await generateJson({ feature: 'year', system, user, schema: yearSummary });
     return NextResponse.json({ success: true, summary });
   } catch (error) {

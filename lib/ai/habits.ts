@@ -92,10 +92,15 @@ function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 }
 
-/** A few lines on how the user reads. Same text for the same summary. */
-export function habitsBlock(habits: PromptHabits): string {
+/**
+ * A few lines on how the user reads. Same text for the same summary.
+ * With a year, the summary covers only that year's sessions.
+ */
+export function habitsBlock(habits: PromptHabits, year?: number): string {
   const lines = [
-    'READING HABITS (from your tracked reading sessions, computed exactly; a side note on how you read, not the main subject)',
+    year
+      ? `READING HABITS IN ${year} (from your tracked reading sessions that year, computed exactly; a side note on how you read, not the main subject)`
+      : 'READING HABITS (from your tracked reading sessions, computed exactly; a side note on how you read, not the main subject)',
     `${plural(habits.sessions, 'reading session', 'reading sessions')}, about ${plural(habits.hours, 'hour', 'hours')} in all.`,
   ];
   if (habits.topTimeOfDay) {

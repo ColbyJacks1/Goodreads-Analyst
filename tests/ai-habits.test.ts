@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { loadFixtureBooks } from './helpers';
 import { readingHabits, readHabits, habitsBlock, type PromptHabits } from '@/lib/ai/habits';
-import { toPromptBooks, capLibrary, libraryBlock } from '@/lib/ai/library';
-import { buildRoastPrompt, buildPicksPrompt, buildProfilePrompt, buildInsightsPrompt } from '@/lib/ai/prompts';
+import { toPromptBooks, capLibrary, libraryBlock, yearBooks, yearBlock } from '@/lib/ai/library';
+import { buildRoastPrompt, buildPicksPrompt, buildProfilePrompt, buildInsightsPrompt, buildYearPrompt } from '@/lib/ai/prompts';
 import { planRewrite, rewriteBlock } from '@/lib/ai/rewrite';
 import { DEMO_SESSIONS } from '@/lib/demo-sessions';
 import { DEMO_BOOKS } from '@/lib/demo-data';
+import { sessionsInYear } from '@/lib/sessions';
 import type { Book, ReadingSession } from '@/lib/types';
 
 function book(id: string, over: Partial<Book> = {}): Book {
@@ -150,5 +151,29 @@ describe('prompts with habits', () => {
     const { user } = buildRoastPrompt(library, rewrite, HABITS);
     expect(user.indexOf('READING HABITS (')).toBeLessThan(user.indexOf('TASK:'));
     expect(user.endsWith(`\n\n${rewriteBlock('roast', rewrite)}`)).toBe(true);
+  });
+});
+
+describe('year prompt with habits', () => {
+  const year = yearBooks(toPromptBooks(loadFixtureBooks()), 2023);
+
+  it('is unchanged without sessions', () => {
+    expect(buildYearPrompt(year, 2023, null)).toEqual(buildYearPrompt(year, 2023));
+    expect(buildYearPrompt(year, 2023).user).not.toContain('READING HABITS');
+  });
+
+  it('puts that year\'s habits after the books, before the task', () => {
+    const { user } = buildYearPrompt(year, 2023, HABITS);
+    const habits = habitsBlock(HABITS, 2023);
+    expect(habits.startsWith('READING HABITS IN 2023 (from your tracked reading sessions that year')).toBe(true);
+    expect(user.startsWith(`${yearBlock(year, 2023)}\n\n${habits}\n\nTASK:`)).toBe(true);
+    expect(user).toContain('The READING HABITS IN 2023 block');
+    expect(user).toContain('Never mention the block itself.');
+  });
+
+  it('uses only that year\'s sessions', () => {
+    const all = [...sessions, session('1', '2025-12-30', 8, 600)];
+    expect(readingHabits(sessionsInYear(all, 2026), books)).toEqual(HABITS);
+    expect(readingHabits(sessionsInYear(all, 2024), books)).toBeNull();
   });
 });
