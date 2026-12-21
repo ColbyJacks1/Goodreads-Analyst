@@ -23,6 +23,8 @@ interface YearStatsDisplayProps {
   summaryError?: string | null;
   onGenerateSummary?: () => void;
   cooldownRemaining?: number;
+  /** The page starts the story on its own, so show progress instead of a button until a request fails. */
+  autoStart?: boolean;
   /** Stats from this year's Readwise reading sessions, or null when there are none. */
   sessionStats?: SessionStats | null;
 }
@@ -50,6 +52,7 @@ export function YearStatsDisplay({
   summaryError,
   onGenerateSummary,
   cooldownRemaining = 0,
+  autoStart = false,
   sessionStats = null,
 }: YearStatsDisplayProps) {
   const { year } = stats;
@@ -61,19 +64,34 @@ export function YearStatsDisplay({
   const hasGenre = stats.topGenre && stats.topGenre !== 'Unknown';
   const themes = summary?.keyThemes ?? [];
   const connection = summary?.surprisingConnection;
+  // Writing on its own: no button unless the request failed.
+  const autoWriting = autoStart && !summaryError;
+
+  // Column spans in the 4-column grid at 1024px and up. Sections come and go
+  // with the data, so the spans change to keep each row full.
+  const hasTime = !!sessionStats && sessionStats.sessionCount > 0;
+  const hasFavorites = stats.topRatedBooks.length > 0;
+  const timeSpan = longestBook ? 'lg:col-span-2' : 'lg:col-span-4';
+  const lengthsNarrow = !hasTime && hasFavorites;
+  const lengthsSpan = hasTime ? 'lg:col-span-2' : hasFavorites ? 'lg:col-span-1' : 'lg:col-span-4';
+  const favoritesSpan = longestBook && !hasTime ? 'lg:col-span-3' : 'lg:col-span-4';
+  // The surprising link and the portrait are short, so they share a row when both exist.
+  const pairSpan = connection?.connection && summary?.readerPortrait ? 'lg:col-span-2' : 'lg:col-span-4';
+  const themeCols = themes.length === 3 ? 'lg:grid-cols-3' : themes.length >= 4 ? 'lg:grid-cols-4' : '';
 
   return (
-    <div>
+    <div className="lg:container lg:mx-auto lg:grid lg:max-w-7xl lg:grid-cols-4 lg:gap-4 lg:px-4">
       {/* 1. The year in numbers */}
       <StorySection
         id="year-books"
-        layout="band"
         tone="sun"
         eyebrow={`${year} in numbers`}
         title={stats.pagesRead > 0
           ? `${plural(stats.booksRead, 'book')}. ${plural(stats.pagesRead, 'page')}.`
           : `${plural(stats.booksRead, 'book')}.`}
         sub={change ?? undefined}
+        gridClassName="lg:col-span-2"
+        tileTitleClassName="lg:text-[40px]"
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {stats.averageRating > 0 && (
@@ -87,7 +105,6 @@ export function YearStatsDisplay({
       {/* 2. Month by month */}
       <StorySection
         id="year-months"
-        layout="band"
         tone="white"
         eyebrow="Month by month"
         title={!busiest
@@ -100,6 +117,8 @@ export function YearStatsDisplay({
           : busiest.ties === 1
             ? `${plural(busiest.count, 'book')} that month.`
             : `Your busiest months had ${plural(busiest.count, 'book')} each.`}
+        gridClassName="lg:col-span-2"
+        tileTitleClassName="lg:text-[40px]"
         stacked
       >
         <ColumnBars
@@ -112,11 +131,11 @@ export function YearStatsDisplay({
       {sessionStats && sessionStats.sessionCount > 0 && (
         <StorySection
           id="year-time"
-          layout="band"
           tone="coral"
           eyebrow="Time spent reading"
           title={`${formatDuration(sessionStats.totalSeconds)} of reading.`}
           sub={timeOfDayTakeaway(sessionStats)?.line}
+          gridClassName={timeSpan}
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <MiniStat label="Sessions" value={sessionStats.sessionCount.toLocaleString()} />
@@ -133,14 +152,14 @@ export function YearStatsDisplay({
       {longestBook && (
         <StorySection
           id="year-lengths"
-          layout="band"
           tone="mint"
           eyebrow="Long and short"
           title={sameBook || !shortestBook
             ? `${plural(longestBook.pages ?? 0, 'page')} was your longest read.`
             : `From ${plural(shortestBook.pages ?? 0, 'page')} to ${plural(longestBook.pages ?? 0, 'page')}.`}
+          gridClassName={lengthsSpan}
         >
-          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+          <div className={lengthsNarrow ? 'grid gap-3 sm:grid-cols-2 md:grid-cols-1' : 'grid gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2'}>
             <BookFact
               label="Longest"
               title={longestBook.title}
@@ -161,10 +180,10 @@ export function YearStatsDisplay({
       {stats.topRatedBooks.length > 0 && (
         <StorySection
           id="year-favorites"
-          layout="band"
           tone="white"
           eyebrow="Your favorites"
           title={`Your top ${stats.topRatedBooks.length === 1 ? 'book' : plural(stats.topRatedBooks.length, 'book')} of ${year}.`}
+          gridClassName={favoritesSpan}
           stacked
         >
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-5">
@@ -175,15 +194,33 @@ export function YearStatsDisplay({
         </StorySection>
       )}
 
-      {/* 5. The AI story, or the band that asks for it */}
-      {!summary ? (
+      {/* 5. The AI story, or the band that writes or asks for it */}
+      {!summary && autoWriting ? (
         <StorySection
           id="year-story"
-          layout="band"
+          tone="lilac"
+          eyebrow="The story"
+          title="Writing the story of your year"
+          sub={`We're reading your ${plural(stats.booksRead, 'book')} from ${year} for the themes, the moods and the links between them.`}
+          gridClassName="lg:col-span-4"
+        >
+          <p className="inline-flex items-center gap-2 text-base font-semibold" aria-live="polite">
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            {summaryLoading
+              ? 'It takes about half a minute.'
+              : cooldownRemaining > 0
+                ? `Starting in ${cooldownRemaining}s.`
+                : 'Starting soon.'}
+          </p>
+        </StorySection>
+      ) : !summary ? (
+        <StorySection
+          id="year-story"
           tone="lilac"
           eyebrow="The story"
           title="Get the story of your year"
           sub={`We read your ${plural(stats.booksRead, 'book')} from ${year} and write up the themes, the moods and the links between them.`}
+          gridClassName="lg:col-span-4"
         >
           <div>
             {summaryError && (
@@ -213,13 +250,13 @@ export function YearStatsDisplay({
           {themes.length > 0 && (
             <StorySection
               id="year-themes"
-              layout="band"
               tone="lilac"
               eyebrow="Themes"
               title={`${numberWord(themes.length)} ${themes.length === 1 ? 'theme' : 'themes'} ran through it`}
+              gridClassName="lg:col-span-4"
               stacked
             >
-              <ul className="grid gap-4 md:grid-cols-2">
+              <ul className={`grid gap-4 md:grid-cols-2 ${themeCols}`}>
                 {themes.map(theme => (
                   <Tile as="li" key={theme.theme} tone="white">
                     <h3 className="text-[22px] font-extrabold leading-tight">{theme.theme}</h3>
@@ -234,11 +271,11 @@ export function YearStatsDisplay({
           {connection?.connection && (
             <StorySection
               id="year-connection"
-              layout="band"
               tone="coral"
               eyebrow="A surprising link"
               title={connection.connection}
               bandTitleClassName="text-[28px] md:text-[40px]"
+              gridClassName={pairSpan}
             >
               {(connection.insight || connection.books.length > 0) && (
                 <div className="rounded-[20px] border-2 border-ink bg-paper p-5">
@@ -249,13 +286,24 @@ export function YearStatsDisplay({
             </StorySection>
           )}
 
+          {summary.readerPortrait && (
+            <StorySection
+              id="year-portrait"
+              tone="sun"
+              eyebrow="Portrait"
+              title="Who you were this year"
+              sub={<span className="lg:text-base">{summary.readerPortrait}</span>}
+              gridClassName={pairSpan}
+            />
+          )}
+
           {(summary.emotionalJourney || summary.intellectualPursuits) && (
             <StorySection
               id="year-feel"
-              layout="band"
               tone="white"
               eyebrow="Mood"
               title="How the year felt"
+              gridClassName="lg:col-span-4"
               stacked
             >
               <div className="grid gap-4 md:grid-cols-2">
@@ -275,24 +323,13 @@ export function YearStatsDisplay({
             </StorySection>
           )}
 
-          {summary.readerPortrait && (
-            <StorySection
-              id="year-portrait"
-              layout="band"
-              tone="sun"
-              eyebrow="Portrait"
-              title="Who you were this year"
-              sub={summary.readerPortrait}
-            />
-          )}
-
           <StorySection
             id="year-next"
-            layout="band"
-            tone="white"
+            tone="lilac"
             eyebrow="Next"
             title="For next year"
-            sub={summary.lookingAhead || undefined}
+            sub={summary.lookingAhead ? <span className="lg:text-base">{summary.lookingAhead}</span> : undefined}
+            gridClassName="lg:col-span-4"
           >
             <div className="flex flex-col items-start gap-3">
               <Button asChild>

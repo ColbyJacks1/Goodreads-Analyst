@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { track } from '@vercel/analytics';
 import { getYearSummary, saveYearSummary } from '@/lib/storage';
-import { useIsClient, useStoredBooks, useStoredSessions } from '@/lib/storage-hooks';
+import { useIsClient, useIsDemoMode, useStoredBooks, useStoredSessions } from '@/lib/storage-hooks';
 import { useCooldown } from '@/lib/use-cooldown';
 import { getYearsWithData, calculateYearStats } from '@/lib/stats';
 import { calculateSessionStats, sessionsInYear } from '@/lib/sessions';
@@ -23,6 +23,7 @@ const COOLDOWN_SECONDS = 30;
 export default function YearReviewPage() {
   const router = useRouter();
   const isClient = useIsClient();
+  const isDemo = useIsDemoMode();
   const books = useStoredBooks();
   const sessions = useStoredSessions();
   const years = useMemo(() => getYearsWithData(books), [books]);
@@ -57,6 +58,12 @@ export default function YearReviewPage() {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
 
+  // Years already started automatically on this visit, so a failed request is
+  // not repeated on its own. After a failure the user retries with the button.
+  const autoStarted = useRef(new Set<number>());
+  // Demo visitors would each start a real AI request, so the demo keeps the button.
+  const autoStart = !isDemo;
+
   const fetchYearSummary = async () => {
     if (!selectedYear || books.length === 0) return;
     // One AI request every 30 seconds, for any year.
@@ -84,6 +91,22 @@ export default function YearReviewPage() {
       setLoadingYear(null);
     }
   };
+
+  // Write the story as soon as a year with no saved story is on screen. If the
+  // 30-second cooldown is running, this waits for it to end.
+  useEffect(() => {
+    if (!autoStart || !isClient || !selectedYear || yearSummary) return;
+    if (loadingYear !== null || cooldown.remaining > 0) return;
+    if (autoStarted.current.has(selectedYear)) return;
+    if (!books.some(book => readYear(book.dateRead) === selectedYear)) return;
+    const year = selectedYear;
+    // Start after this render rather than inside the effect body.
+    const timer = setTimeout(() => {
+      autoStarted.current.add(year);
+      void fetchYearSummary();
+    }, 0);
+    return () => clearTimeout(timer);
+  });
 
   if (!isClient) {
     return (
@@ -114,7 +137,7 @@ export default function YearReviewPage() {
 
   return (
     <div className="pb-4">
-      <header className="container mx-auto max-w-5xl px-4 pt-8 pb-8">
+      <header className="container mx-auto max-w-5xl px-4 pt-8 pb-8 lg:max-w-7xl">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <YearSelector years={years} selectedYear={selectedYear} onYearChange={setPickedYear} />
@@ -141,10 +164,11 @@ export default function YearReviewPage() {
           summaryError={summaryError}
           onGenerateSummary={fetchYearSummary}
           cooldownRemaining={cooldown.remaining}
+          autoStart={autoStart}
           sessionStats={yearSessionStats}
         />
       ) : (
-        <div className="container mx-auto max-w-5xl px-4">
+        <div className="container mx-auto max-w-5xl px-4 lg:max-w-7xl">
           <Tile tone="sun">
             <p className="text-lg">No books read in {selectedYear}. Pick another year.</p>
           </Tile>
