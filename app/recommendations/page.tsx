@@ -109,7 +109,7 @@ export default function RecommendationsPage() {
           Find Your Next Read
         </h1>
         <p className="text-muted-foreground">
-          Tell us what you're in the mood for and we'll suggest books based on your reading history
+          Tell us what you&apos;re in the mood for and we&apos;ll suggest books based on your reading history
         </p>
       </div>
       

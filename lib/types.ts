@@ -140,40 +140,10 @@ export interface FullAnalysis {
 }
 
 // API types
-export interface EnrichRequest {
-  books: {
-    isbn: string | null;
-    isbn13: string | null;
-    title: string;
-    author: string;
-  }[];
-}
-
-export interface EnrichedBookData {
-  isbn: string;
-  genres: string[];
-  coverUrl: string | null;
-  description: string | null;
-}
-
-export interface EnrichResponse {
-  enrichedBooks: EnrichedBookData[];
-}
-
-export interface AnalyzeRequest {
-  books: Book[];
-  analysisType: 'quick' | 'deep' | 'full';
-}
-
 export interface AnalyzeResponse {
   success: boolean;
   analysis?: Partial<FullAnalysis>;
   error?: string;
-}
-
-export interface RecommendRequest {
-  books: Book[];
-  prompt: string;
 }
 
 export interface RecommendResponse {

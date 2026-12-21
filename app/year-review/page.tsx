@@ -152,7 +152,7 @@ export default function YearReviewPage() {
           <Calendar className="w-16 h-16 mx-auto mb-4 text-muted-foreground opacity-50" />
           <h2 className="text-xl font-semibold mb-2">No Reading Data Found</h2>
           <p className="text-muted-foreground">
-            We couldn't find any books with read dates in your library.
+            We couldn&apos;t find any books with read dates in your library.
           </p>
         </div>
       </div>

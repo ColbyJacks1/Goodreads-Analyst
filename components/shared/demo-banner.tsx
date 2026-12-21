@@ -56,22 +56,3 @@ export function DemoBanner() {
     </div>
   );
 }
-
-// Compact badge version for tighter spaces
-export function DemoBadge() {
-  const [isDemo, setIsDemo] = useState(false);
-
-  useEffect(() => {
-    setIsDemo(isDemoMode());
-  }, []);
-
-  if (!isDemo) return null;
-
-  return (
-    <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-primary/10 rounded-full text-xs font-medium text-primary">
-      <Sparkles className="w-3 h-3" />
-      Demo
-    </div>
-  );
-}
-

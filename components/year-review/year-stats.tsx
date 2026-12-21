@@ -103,7 +103,7 @@ export function YearStatsDisplay({
               {/* Headline & Overview */}
               <div className="text-center pb-6 border-b">
                 <h3 className="text-2xl font-bold text-primary mb-3">
-                  "{summary.headline}"
+                  &quot;{summary.headline}&quot;
                 </h3>
                 <p className="text-lg text-foreground/80 max-w-2xl mx-auto leading-relaxed">
                   {summary.overview}
@@ -354,7 +354,7 @@ export function YearStatsDisplay({
           <CardContent className="pt-6">
             <p className="text-center text-lg text-foreground/80">
               📚 You read <span className="font-bold text-foreground">{stats.pagesRead.toLocaleString()}</span> pages in {stats.year} — 
-              that's equivalent to about <span className="font-bold text-foreground">{Math.round(stats.pagesRead / 310)}</span> Harry Potter books!
+              that&apos;s equivalent to about <span className="font-bold text-foreground">{Math.round(stats.pagesRead / 310)}</span> Harry Potter books!
             </p>
           </CardContent>
         </Card>

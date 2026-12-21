@@ -232,7 +232,7 @@ function YearShareModal({ stats, summary, onClose }: YearShareModalProps) {
             {summary?.headline && (
               <div className="mb-3">
                 <p className="text-xs font-semibold mb-1" style={{ color: '#059669' }}>✨ Year Theme</p>
-                <p className="text-sm font-medium italic">"{summary.headline}"</p>
+                <p className="text-sm font-medium italic">&quot;{summary.headline}&quot;</p>
               </div>
             )}
             

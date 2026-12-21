@@ -21,7 +21,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 
 | Layer | Technology |
 |-------|------------|
-| Framework | Next.js 15 (App Router) |
+| Framework | Next.js 16 (App Router) |
 | Language | TypeScript |
 | Styling | Tailwind CSS + shadcn/ui |
 | Charts | Recharts |
@@ -34,7 +34,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22 or newer
 - A Google Gemini API key ([get one free](https://aistudio.google.com/app/apikey))
 
 ### Local Development

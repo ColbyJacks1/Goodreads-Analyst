@@ -137,19 +137,6 @@ export function clearAnalysis(): void {
   }
 }
 
-/**
- * Get last updated timestamp
- */
-export function getLastUpdated(): string | null {
-  if (!isBrowser) return null;
-  
-  try {
-    return localStorage.getItem(STORAGE_KEYS.LAST_UPDATED);
-  } catch {
-    return null;
-  }
-}
-
 // ============================================
 // Demo Mode Helpers
 // ============================================
@@ -201,20 +188,6 @@ export function clearDemoData(): void {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
   } catch (error) {
     console.error('Failed to clear demo data:', error);
-  }
-}
-
-/**
- * Exit demo mode when user uploads their own data
- * This is called automatically when saveBooks is used with non-demo data
- */
-export function exitDemoMode(): void {
-  if (!isBrowser) return;
-  
-  try {
-    localStorage.removeItem(DEMO_MODE_KEY);
-  } catch (error) {
-    console.error('Failed to exit demo mode:', error);
   }
 }
 
