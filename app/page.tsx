@@ -32,32 +32,6 @@ export default function HomePage() {
     setIsDemo(isDemoMode());
   }, []);
   
-  const enrichBooks = useCallback(async (
-    books: Book[], 
-    onProgress: (current: number, total: number) => void
-  ): Promise<Book[]> => {
-    // Apply local genre normalization to all books (instant)
-    const enrichedBooks = books.map(book => {
-      // Get the best ISBN available (prefer ISBN13)
-      const isbn = book.isbn13 || book.isbn;
-      
-      // Generate cover URL - Open Library covers work with ISBNs
-      let coverUrl: string | null = null;
-      if (isbn && isbn.length >= 10) {
-        coverUrl = `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg`;
-      }
-      
-      return {
-        ...book,
-        genres: [], // Will be fetched from Open Library on stats page
-        coverUrl,
-      };
-    });
-    
-    onProgress(books.length, books.length);
-    return enrichedBooks;
-  }, []);
-  
   const handleFileSelect = useCallback(async (file: File) => {
     setProgress({
       stage: 'parsing',
@@ -97,16 +71,8 @@ export default function HomePage() {
         message: 'Processing book data...',
       });
       
-      // Enrich books with genre normalization and cover URLs
-      const enrichedBooks = await enrichBooks(result.books, (current, total) => {
-        setProgress({
-          stage: 'enriching',
-          current,
-          total,
-          message: `Processed ${current} of ${total} books...`,
-        });
-      });
-      
+      const enrichedBooks = result.books;
+
       setProgress({
         stage: 'enriching',
         current: enrichedBooks.length,
@@ -147,7 +113,7 @@ export default function HomePage() {
         message: error instanceof Error ? error.message : 'An error occurred during import',
       });
     }
-  }, [enrichBooks, router]);
+  }, [router]);
   
   const handleClearData = useCallback(() => {
     if (!isDemo && !window.confirm('This removes your library and analysis from this browser. Continue?')) {

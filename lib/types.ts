@@ -18,10 +18,14 @@ export interface Book {
   bookshelves: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
   myReview: string | null;
-  // Enriched data from Open Library
+  // From Open Library, filled in by lib/open-library.ts
   genres: string[];
-  coverUrl: string | null;
-  description: string | null;
+  coverId?: number | null;
+  /** True once an Open Library lookup for this book has come back, found or not. */
+  olChecked?: boolean;
+  // Stored by older versions of the app. Not written any more, not read.
+  coverUrl?: string | null;
+  description?: string | null;
 }
 
 export interface BookStats {

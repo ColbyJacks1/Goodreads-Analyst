@@ -187,10 +187,8 @@ function processRow(row: GoodreadsRow): Book | null {
     bookshelves: cleanText(row['Bookshelves']),
     exclusiveShelf: parseExclusiveShelf(row['Exclusive Shelf']),
     myReview: cleanText(row['My Review']),
-    // These will be filled in by enrichment
+    // Filled in later from Open Library
     genres: [],
-    coverUrl: null,
-    description: null,
   };
 }
 

@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatGenreName } from '@/lib/genre-normalizer';
 import { formatReadDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { getCoverUrl } from '@/lib/covers';
 
 interface BookCardProps {
   book: Book;
@@ -38,8 +39,9 @@ function getPlaceholderColor(title: string): string {
 }
 
 export function BookCard({ book, showGenres = true, compact = false }: BookCardProps) {
-  const [imageError, setImageError] = useState(false);
-  const [imageLoaded, setImageLoaded] = useState(false);
+  // Tracked per URL, so a cover found later replaces one that failed.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   
   const renderRating = () => {
     if (!book.myRating) return null;
@@ -61,7 +63,9 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
     );
   };
   
-  const coverUrl = book.coverUrl && !imageError ? book.coverUrl : null;
+  const cover = getCoverUrl(book);
+  const coverUrl = cover && cover !== failedUrl ? cover : null;
+  const imageLoaded = coverUrl !== null && coverUrl === loadedUrl;
   
   if (compact) {
     return (
@@ -72,8 +76,10 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             <img
               src={coverUrl}
               alt={book.title}
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover"
-              onError={() => setImageError(true)}
+              onError={() => setFailedUrl(coverUrl)}
             />
           ) : (
             <div className={cn(
@@ -120,12 +126,14 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             <img
               src={coverUrl}
               alt={book.title}
+              loading="lazy"
+              decoding="async"
               className={cn(
                 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300',
                 !imageLoaded && 'opacity-0'
               )}
-              onLoad={() => setImageLoaded(true)}
-              onError={() => setImageError(true)}
+              onLoad={() => setLoadedUrl(coverUrl)}
+              onError={() => setFailedUrl(coverUrl)}
             />
           </>
         ) : (
