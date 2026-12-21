@@ -79,3 +79,18 @@ describe('reading pace with start dates', () => {
     expect(calculateStats(loadFixtureBooks()).readingPace.fromStartDates).toBe(false);
   });
 });
+
+describe('reading pace with bad dates', () => {
+  it('skips books whose start date is after the finish date', () => {
+    const base = loadFixtureBooks().filter(b => b.exclusiveShelf === 'read').slice(0, 3);
+    const books = [
+      { ...base[0], dateAdded: '2024-01-01', dateStarted: null, dateRead: '2024-01-11' },
+      // Added long after it was read: not a 0-day read
+      { ...base[1], dateAdded: '2026-10-29', dateStarted: null, dateRead: '2024-03-14' },
+    ];
+    const stats = calculateStats(books);
+    expect(stats.readingPace.booksWithPaceData).toBe(1);
+    expect(stats.readingPace.averageDaysToRead).toBe(10);
+    expect(stats.readingPace.fastestRead?.days).toBe(10);
+  });
+});

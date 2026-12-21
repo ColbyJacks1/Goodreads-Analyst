@@ -107,6 +107,11 @@ describe('mapReadwiseBooks', () => {
     expect(tog.dateRead).toBe('2025-11-16');
   });
 
+  it('drops the import day as the added date for books copied from Goodreads', () => {
+    expect(byTitle('Throne of Glass').dateAdded).toBeNull();
+    expect(byTitle('Dune').dateAdded).not.toBeNull();
+  });
+
   it('only sets dateRead on finished and DNF books', () => {
     expect(byTitle('Babel').dateRead).not.toBeNull();
     expect(byTitle('Fourth Wing').dateRead).toBeNull();

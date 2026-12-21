@@ -78,7 +78,9 @@ export function mapReadwiseBook(raw: ReadwiseBook): Book | null {
     yearPublished: year,
     originalPublicationYear: year,
     dateRead: finishedShelf ? readwiseDate(raw.finished_reading_at) : null,
-    dateAdded: readwiseDate(raw.created),
+    // Books Readwise copied from Goodreads all share the import day as "created", which says
+    // nothing about when the user added them. Leave it out so it cannot skew sorting or pace.
+    dateAdded: raw.creation_origin === 'goodreads' ? null : readwiseDate(raw.created),
     dateStarted: readwiseDate(raw.started_reading_at),
     exclusiveShelf: status.shelf,
     shelves: status.extra ? [status.extra] : [],

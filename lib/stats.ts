@@ -133,8 +133,9 @@ export function calculateStats(books: Book[]): BookStats {
   const fromStartDates = booksWithPaceData.filter(b => b.dateStarted).length > booksWithPaceData.length / 2;
   const paceData = booksWithPaceData.map(b => {
     const diff = daysBetween(paceStart(b), b.dateRead);
-    // Unparseable dates become -1 and are filtered out below
-    const days = diff === null ? -1 : Math.max(0, diff);
+    // Unparseable dates, and a start after the finish (a book added after it was read), become -1
+    // and are filtered out below. Counting them as 0 days made them the "fastest" read.
+    const days = diff === null || diff < 0 ? -1 : diff;
     return { book: b, days };
   }).filter(p => p.days >= 0 && p.days < 3650); // Filter out unreasonable values (>10 years)
   
