@@ -16,6 +16,10 @@ export interface Book {
   originalPublicationYear: number | null;
   dateRead: string | null;
   dateAdded: string | null;
+  /** When the user started the book. Readwise has it, Goodreads exports do not. */
+  dateStarted?: string | null;
+  /** Where the library came from. Unset for Goodreads CSV uploads. */
+  source?: 'readwise';
   bookshelves?: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
   /** The user's own shelves from the "Bookshelves" column, such as "favs" or "dnf". Read, to-read and currently-reading are left out. */
@@ -31,6 +35,28 @@ export interface Book {
   // Stored by older versions of the app. Not written any more, not read.
   coverUrl?: string | null;
   description?: string | null;
+}
+
+export type SessionDevice = 'phone' | 'tablet' | 'computer' | 'other';
+
+/** One reading session imported from Readwise Books, trimmed to what the stats use. */
+export interface ReadingSession {
+  /** Matches Book.bookId */
+  bookId: string;
+  /** ISO time the session started */
+  startedAt: string;
+  /** Time spent reading, pauses left out */
+  seconds: number;
+  /** YYYY-MM-DD in the reader's own time zone */
+  localDate: string;
+  /** 0 to 23, start hour in the reader's own time zone */
+  hour: number;
+  /** 0 (Sunday) to 6 (Saturday) */
+  weekday: number;
+  /** Position in the book from 0 to 1 */
+  pctStart: number | null;
+  pctEnd: number | null;
+  device: SessionDevice;
 }
 
 export interface BookStats {
@@ -60,6 +86,8 @@ export interface BookStats {
     fastestRead: { title: string; author: string; days: number } | null;
     slowestRead: { title: string; author: string; days: number } | null;
     booksWithPaceData: number;
+    /** True when most pace data runs from a start date (Readwise), not the date added (Goodreads). */
+    fromStartDates: boolean;
   };
 }
 
@@ -111,6 +139,8 @@ export const STORAGE_KEYS = {
   ROAST_SEEN: 'goodreads-analyzer-roast-seen',
   /** Picks the user marked "Already read it" or "Not for me". */
   DISMISSED: 'goodreads-analyzer-dismissed-picks',
+  /** Reading sessions imported from Readwise Books. */
+  SESSIONS: 'goodreads-analyzer-sessions',
 } as const;
 
 export type DismissReason = 'read' | 'not_for_me';

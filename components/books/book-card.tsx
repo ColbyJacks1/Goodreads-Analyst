@@ -20,6 +20,11 @@ function getBookInitials(title: string): string {
   return bookInitials(title);
 }
 
+/** 4 -> "4", 3.75 -> "3.75" */
+function formatRating(rating: number): string {
+  return String(Math.round(rating * 100) / 100);
+}
+
 function getPlaceholderColor(title: string): string {
   return TONE_CLASS[placeholderTone(title)];
 }
@@ -31,20 +36,27 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
   
   const renderRating = () => {
     if (!book.myRating) return null;
-    
+    const rating = book.myRating;
+
     return (
-      <div className="flex items-center gap-1">
-        {[1, 2, 3, 4, 5].map((star) => (
-          <Star
-            key={star}
-            className={cn(
-              'w-3.5 h-3.5',
-              star <= book.myRating! 
-                ? 'fill-ink text-ink' 
-                : 'text-ink/25'
-            )}
-          />
-        ))}
+      <div className="flex items-center gap-1" role="img" aria-label={`${formatRating(rating)} out of 5 stars`}>
+        {[1, 2, 3, 4, 5].map((star) => {
+          // How much of this star to fill, 0 to 1. Readwise ratings can be quarter stars.
+          const fill = Math.min(1, Math.max(0, rating - (star - 1)));
+          return (
+            <span key={star} className="relative inline-block w-3.5 h-3.5" aria-hidden="true">
+              <Star className="absolute inset-0 w-3.5 h-3.5 text-ink/25" />
+              {fill > 0 && (
+                <span className="absolute inset-0 overflow-hidden" style={{ width: `${fill * 100}%` }}>
+                  <Star className="w-3.5 h-3.5 fill-ink text-ink" />
+                </span>
+              )}
+            </span>
+          );
+        })}
+        {!Number.isInteger(rating) && (
+          <span className="ml-0.5 text-xs font-semibold text-ink-muted">{formatRating(rating)}</span>
+        )}
       </div>
     );
   };
@@ -87,8 +99,8 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
         {/* Rating */}
         {book.myRating && (
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Star className="w-3 h-3 fill-ink text-ink" />
-            {book.myRating}
+            <Star className="w-3 h-3 fill-ink text-ink" aria-hidden="true" />
+            {formatRating(book.myRating)}
           </div>
         )}
       </div>

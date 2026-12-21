@@ -1,21 +1,25 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, PlayCircle } from 'lucide-react';
+import { ArrowRight, PlayCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tile, Eyebrow } from '@/components/ui/tile';
 import { FileDropzone } from '@/components/upload/file-dropzone';
 import { ImportProgressDisplay } from '@/components/upload/import-progress';
 import { ExportGuideButton } from '@/components/home/export-guide';
+import { ReadwiseConnect } from '@/components/home/readwise-connect';
 import { EXAMPLE_PREVIEWS, DEMO_BOOKS, DEMO_ANALYSIS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
 import { calculateStats } from '@/lib/stats';
-import { saveBooks, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
+import { saveBooks, saveSessions, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
+import {
+  READWISE_CONNECT_AVAILABLE, READWISE_CONNECT_URL, callbackErrorMessage, importReadwiseLibrary,
+} from '@/lib/readwise/client';
 import { useStoredBooks, useIsDemoMode, useIsClient } from '@/lib/storage-hooks';
 import { startAnalysis, resetAnalysisState } from '@/lib/background-analysis';
 import { track } from '@vercel/analytics';
-import { ImportProgress } from '@/lib/types';
+import type { Book, ImportProgress, ReadingSession } from '@/lib/types';
 
 const IDLE: ImportProgress = { stage: 'idle', current: 0, total: 0, message: '' };
 
@@ -33,11 +37,99 @@ export default function HomePage() {
   const readBookCount = storedBooks.filter(b => b.exclusiveShelf === 'read').length;
   const isDemo = useIsDemoMode();
   const [progress, setProgress] = useState<ImportProgress>(IDLE);
+  const [importSource, setImportSource] = useState<'csv' | 'readwise'>('csv');
+  // After a Readwise sign-in error, open the token form so there is another way in
+  const [offerToken, setOfferToken] = useState(false);
+  const readwiseStarted = useRef(false);
+  const fromReadwise = storedBooks[0]?.source === 'readwise';
   const demoStats = useMemo(() => calculateStats(DEMO_BOOKS), []);
   const [demoType, demoArchetype] = splitType(EXAMPLE_PREVIEWS.profile.type);
   const demoPicks = DEMO_ANALYSIS.recommendations?.recommendations ?? [];
 
+  /**
+   * Save an imported library, start the AI analysis and open About you.
+   * Shared by the CSV upload and the Readwise import. False if saving failed.
+   */
+  const finishImport = (books: Book[], sessions: ReadingSession[] | null): boolean => {
+    const saved = saveBooks(books);
+    if (!saved.ok) {
+      setProgress({
+        stage: 'error',
+        current: 0,
+        total: 0,
+        message: saved.reason === 'quota'
+          ? 'Your library is too large to store in this browser.'
+          : 'Could not save your library in this browser.',
+      });
+      return false;
+    }
+    if (sessions && sessions.length > 0) saveSessions(sessions);
+
+    // Start the AI analysis in the background right away. The cover lookup
+    // starts on its own from the layout.
+    resetAnalysisState();
+    startAnalysis(books);
+
+    setProgress({
+      stage: 'complete',
+      current: books.length,
+      total: books.length,
+      message: 'Import complete. Your roast is on its way.',
+    });
+    router.push('/analyze');
+    return true;
+  };
+
+  const runReadwiseImport = async () => {
+    setImportSource('readwise');
+    setOfferToken(false);
+    setProgress({ stage: 'parsing', current: 0, total: 0, message: 'Getting your books from Readwise...' });
+    try {
+      const library = await importReadwiseLibrary((step, bookCount) => {
+        if (step === 'sessions') {
+          setProgress({ stage: 'parsing', current: bookCount, total: bookCount, message: 'Getting your reading sessions...' });
+        }
+      });
+      const { books, sessions } = library;
+      if (finishImport(books, sessions)) {
+        track('readwise_imported', {
+          totalBooks: books.length,
+          booksRead: books.filter(b => b.exclusiveShelf === 'read').length,
+          sessions: sessions.length,
+        });
+      }
+    } catch (error) {
+      setProgress({
+        stage: 'error',
+        current: 0,
+        total: 0,
+        message: error instanceof Error ? error.message : 'The Readwise import did not work. Try again.',
+      });
+    }
+  };
+
+  const showReadwiseError = (message: string) => {
+    setImportSource('readwise');
+    setOfferToken(true);
+    setProgress({ stage: 'error', current: 0, total: 0, message });
+  };
+
+  // Coming back from Readwise: /?readwise=ready or /?readwise=error&reason=...
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('readwise');
+    if (!status || readwiseStarted.current) return;
+    readwiseStarted.current = true;
+    window.history.replaceState(null, '', '/');
+    // A one-time reaction to the address Readwise sent the user back to, which only exists in the browser
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void (status === 'ready' ? runReadwiseImport() : showReadwiseError(callbackErrorMessage(params.get('reason'))));
+    // Runs once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleFileSelect = async (file: File) => {
+    setImportSource('csv');
     setProgress({ stage: 'parsing', current: 0, total: 0, message: 'Reading CSV file...' });
 
     try {
@@ -55,35 +147,10 @@ export default function HomePage() {
         message: `Found ${result.books.length} books`,
       });
 
-      const saved = saveBooks(result.books);
-      if (!saved.ok) {
-        setProgress({
-          stage: 'error',
-          current: 0,
-          total: 0,
-          message: saved.reason === 'quota'
-            ? 'Your library is too large to store in this browser.'
-            : 'Could not save your library in this browser.',
-        });
-        return;
+      if (finishImport(result.books, null)) {
+        const readCount = result.books.filter(b => b.exclusiveShelf === 'read').length;
+        track('csv_uploaded', { totalBooks: result.books.length, booksRead: readCount });
       }
-      const books = result.books;
-
-      const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
-      track('csv_uploaded', { totalBooks: books.length, booksRead: readCount });
-
-      // Start the AI analysis in the background right away. The cover lookup
-      // starts on its own from the layout.
-      resetAnalysisState();
-      startAnalysis(books);
-
-      setProgress({
-        stage: 'complete',
-        current: books.length,
-        total: books.length,
-        message: 'Import complete. Your roast is on its way.',
-      });
-      router.push('/analyze');
     } catch (error) {
       console.error('Import error:', error);
       setProgress({
@@ -129,8 +196,16 @@ export default function HomePage() {
               See your roast
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
+            {fromReadwise && READWISE_CONNECT_AVAILABLE && (
+              <Button asChild size="lg" variant="outline">
+                <a href={READWISE_CONNECT_URL}>
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  Re-import from Readwise
+                </a>
+              </Button>
+            )}
             <Button size="lg" variant="outline" onClick={handleClearData}>
-              Clear and upload new file
+              {fromReadwise ? 'Clear my library' : 'Clear and upload new file'}
             </Button>
           </div>
         </Tile>
@@ -157,8 +232,15 @@ export default function HomePage() {
           <Tile className="py-10">
             <ImportProgressDisplay progress={progress} />
             {progress.stage === 'error' && (
-              <div className="mt-6 text-center">
-                <Button variant="outline" onClick={() => setProgress(IDLE)}>Try another file</Button>
+              <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                {importSource === 'readwise' && READWISE_CONNECT_AVAILABLE && (
+                  <Button asChild>
+                    <a href={READWISE_CONNECT_URL}>Try Readwise again</a>
+                  </Button>
+                )}
+                <Button variant="outline" onClick={() => setProgress(IDLE)}>
+                  {importSource === 'readwise' ? 'Back' : 'Try another file'}
+                </Button>
               </div>
             )}
           </Tile>
@@ -185,6 +267,11 @@ export default function HomePage() {
         {!isWorking && (
           <div className="mt-4 text-center">
             <ExportGuideButton />
+          </div>
+        )}
+        {!isWorking && (
+          <div className="mt-6">
+            <ReadwiseConnect onConnected={() => void runReadwiseImport()} startWithToken={offerToken} />
           </div>
         )}
       </div>

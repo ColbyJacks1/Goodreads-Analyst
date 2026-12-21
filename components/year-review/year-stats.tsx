@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { Loader2, RefreshCw } from 'lucide-react';
 import type { YearStats, YearSummaryData } from '@/lib/types';
+import { formatDuration, formatDurationShort, timeOfDayTakeaway, type SessionStats } from '@/lib/sessions';
 import { busiestMonth, yearChangeLine } from '@/lib/takeaways';
 import { numberWord } from '@/lib/text';
 import { ColumnBars, describeItems } from '@/components/stats/bars';
@@ -22,6 +23,8 @@ interface YearStatsDisplayProps {
   summaryError?: string | null;
   onGenerateSummary?: () => void;
   cooldownRemaining?: number;
+  /** Stats from this year's Readwise reading sessions, or null when there are none. */
+  sessionStats?: SessionStats | null;
 }
 
 function plural(n: number, one: string, many = `${one}s`): string {
@@ -47,6 +50,7 @@ export function YearStatsDisplay({
   summaryError,
   onGenerateSummary,
   cooldownRemaining = 0,
+  sessionStats = null,
 }: YearStatsDisplayProps) {
   const { year } = stats;
   const change = yearChangeLine(stats.booksRead, previousBooks, year - 1);
@@ -103,6 +107,27 @@ export function YearStatsDisplay({
           ariaLabel={`Books read each month in ${year}: ${describeItems(months)}.`}
         />
       </StorySection>
+
+      {/* Reading time, from Readwise sessions */}
+      {sessionStats && sessionStats.sessionCount > 0 && (
+        <StorySection
+          id="year-time"
+          layout="band"
+          tone="coral"
+          eyebrow="Time spent reading"
+          title={`${formatDuration(sessionStats.totalSeconds)} of reading.`}
+          sub={timeOfDayTakeaway(sessionStats)?.line}
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <MiniStat label="Sessions" value={sessionStats.sessionCount.toLocaleString()} />
+            <MiniStat label="Reading days" value={sessionStats.readingDays.toLocaleString()} />
+            <MiniStat label="Per session" value={formatDurationShort(sessionStats.averageSessionSeconds)} />
+            {sessionStats.longestStreak && sessionStats.longestStreak.days > 1 && (
+              <MiniStat label="Longest streak" value={plural(sessionStats.longestStreak.days, 'day')} className="col-span-2 sm:col-span-1" />
+            )}
+          </div>
+        </StorySection>
+      )}
 
       {/* 3. Longest and shortest */}
       {longestBook && (

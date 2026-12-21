@@ -15,10 +15,10 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/stats', label: 'Stats', icon: BarChart3 },
   { href: '/analyze', label: 'About you', icon: Sparkles },
-  { href: '/recommendations', label: 'Find books', icon: BookMarked },
+  { href: '/stats', label: 'Stats', icon: BarChart3 },
   { href: '/year-review', label: 'Year review', icon: Calendar },
+  { href: '/recommendations', label: 'Find books', icon: BookMarked },
 ];
 
 /** "Writing..." while the roast is on its way, "Roast ready" until the user opens About you. */

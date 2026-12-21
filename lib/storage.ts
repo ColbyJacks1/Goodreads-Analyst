@@ -1,8 +1,9 @@
 // localStorage helpers for persisting book data and analysis
 
-import { Book, STORAGE_KEYS, type DismissedBook, type DismissReason } from './types';
+import { Book, STORAGE_KEYS, type DismissedBook, type DismissReason, type ReadingSession, type SessionDevice } from './types';
 import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
 import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR, DEMO_YEAR_SUMMARY } from './demo-data';
+import { DEMO_SESSIONS } from './demo-sessions';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
 // Analysis was stored as raw text under this key before the v2 shape.
@@ -84,6 +85,8 @@ export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingA
     if (!isDemo) {
       localStorage.removeItem(DEMO_MODE_KEY);
       if (clearExistingAnalysis) {
+        // A new library never keeps the last one's reading sessions
+        localStorage.removeItem(STORAGE_KEYS.SESSIONS);
         localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
         localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
         localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
@@ -154,6 +157,7 @@ export function clearBooks(): void {
 
   try {
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
+    localStorage.removeItem(STORAGE_KEYS.SESSIONS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
@@ -301,6 +305,7 @@ export function loadDemoData(): void {
 
     // Load demo books
     localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(DEMO_BOOKS));
+    localStorage.setItem(STORAGE_KEYS.SESSIONS, encodeSessions(DEMO_SESSIONS));
     localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
 
     // Load pre-generated analysis
@@ -326,6 +331,7 @@ export function clearDemoData(): void {
   try {
     localStorage.removeItem(DEMO_MODE_KEY);
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
+    localStorage.removeItem(STORAGE_KEYS.SESSIONS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
@@ -497,4 +503,88 @@ export function withoutDismissed<T extends { title: string; author: string }>(pi
 /** What the AI routes accept as "exclude". */
 export function dismissedForRequest(): { title: string; author: string }[] {
   return getDismissed().map(({ title, author }) => ({ title, author }));
+}
+
+// ============================================
+// Reading sessions (Readwise)
+// ============================================
+
+// Stored as arrays, not objects, so thousands of sessions stay small:
+// [bookId, startedAt, seconds, localDate, hour, weekday, pctStart, pctEnd, device]
+type StoredSession = [string, string, number, string, number, number, number | null, number | null, string];
+
+const DEVICES: SessionDevice[] = ['phone', 'tablet', 'computer', 'other'];
+
+function round3(n: number | null): number | null {
+  return n === null ? null : Math.round(n * 1000) / 1000;
+}
+
+export function encodeSessions(sessions: ReadingSession[]): string {
+  const rows: StoredSession[] = sessions.map(s => [
+    s.bookId, s.startedAt, s.seconds, s.localDate, s.hour, s.weekday, round3(s.pctStart), round3(s.pctEnd), s.device,
+  ]);
+  return JSON.stringify(rows);
+}
+
+/** Parse stored sessions. Rows that do not look right are skipped. */
+export function parseSessions(stored: string | null): ReadingSession[] {
+  if (!stored) return [];
+  try {
+    const rows: unknown = JSON.parse(stored);
+    if (!Array.isArray(rows)) return [];
+    const out: ReadingSession[] = [];
+    for (const r of rows) {
+      if (!Array.isArray(r) || typeof r[0] !== 'string' || typeof r[2] !== 'number' || typeof r[3] !== 'string') continue;
+      out.push({
+        bookId: r[0],
+        startedAt: String(r[1]),
+        seconds: r[2],
+        localDate: r[3],
+        hour: Number(r[4]) || 0,
+        weekday: Number(r[5]) || 0,
+        pctStart: typeof r[6] === 'number' ? r[6] : null,
+        pctEnd: typeof r[7] === 'number' ? r[7] : null,
+        device: DEVICES.includes(r[8]) ? r[8] : 'other',
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function readRawSessions(): string | null {
+  return canUseStorage() ? localStorage.getItem(STORAGE_KEYS.SESSIONS) : null;
+}
+
+export function getSessions(): ReadingSession[] {
+  return parseSessions(readRawSessions());
+}
+
+export type SaveSessionsResult = { ok: true; kept: number } | { ok: false };
+
+/**
+ * Save reading sessions, oldest first. If they do not fit in storage, drop the
+ * oldest until they do, so an import never fails because of sessions.
+ */
+export function saveSessions(sessions: ReadingSession[]): SaveSessionsResult {
+  if (!canUseStorage()) return { ok: false };
+  let keep = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  try {
+    for (;;) {
+      try {
+        localStorage.setItem(STORAGE_KEYS.SESSIONS, encodeSessions(keep));
+        return { ok: true, kept: keep.length };
+      } catch (error) {
+        if (!isQuotaError(error) || keep.length === 0) throw error;
+        // Keep the newest three quarters and try again
+        keep = keep.length < 10 ? [] : keep.slice(Math.ceil(keep.length / 4));
+      }
+    }
+  } catch (error) {
+    console.error('Failed to save reading sessions:', error);
+    return { ok: false };
+  } finally {
+    notify();
+  }
 }

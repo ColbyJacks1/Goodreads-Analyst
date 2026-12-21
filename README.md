@@ -16,6 +16,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 - **📖 Smart Recommendations** — Tell the AI what you're in the mood for and get personalized suggestions. Every pick is checked against your library and looked up on Open Library, so you never get a book you already have or one that does not exist
 - **📅 Year in Review** — Detailed breakdown of any year, with AI-generated theme analysis
 - **🎯 Demo Mode** — Try with sample data if you don't have Goodreads
+- **🔗 Readwise Books import** — Connect a Readwise account instead of uploading a file. Brings in reading sessions too, for a "How you read" section
 
 ## 🛠️ Tech Stack
 
@@ -89,6 +90,25 @@ npm test
 3. Click **Export Library**
 4. Upload the downloaded CSV file to this app
 
+### Importing from Readwise Books
+
+Readwise Books users can click **Connect Readwise** on the home page instead. The app asks Readwise for read-only access, imports the library and reading sessions once, then cancels the token. There is also a **Use an access token instead** option that takes a token from [readwise.io/access_token](https://readwise.io/access_token).
+
+Setup for the Connect button (uses the [Readwise Books API](https://readwise.io/books_api)):
+
+- Register the app once at `https://readwise.io/o/register/` (OAuth dynamic client registration) with redirect URIs `https://<your-site>/api/readwise/callback` and `http://localhost:3000/api/readwise/callback`, and `token_endpoint_auth_method` set to `none`.
+- Set `NEXT_PUBLIC_READWISE_CLIENT_ID` to the returned client id. If Readwise also returns a secret, set `READWISE_CLIENT_SECRET`.
+- Without a client id the Connect button is hidden and only the token option shows.
+- Preview deploys have changing URLs, so test them with the token option.
+
+Testing without a Readwise account:
+
+```bash
+NEXT_PUBLIC_READWISE_MOCK=1 AI_MOCK=1 npm run dev
+```
+
+Connect Readwise then imports a made-up library from `lib/readwise/mock-data.ts`. In the token form, any token works except one starting with `bad`.
+
 ## 🔒 Privacy
 
 Your data stays private:
@@ -96,6 +116,7 @@ Your data stays private:
 - **AI analysis** sends titles, authors, ratings, dates and review text (shortened) to Google Gemini to generate insights
 - **Free tier note:** the app uses Gemini's free API tier, and Google may use data sent through its free API to improve its products
 - **No server storage** — we don't keep your library
+- **Readwise** — the import runs through this app's server so the token never reaches browser code. The token lives in a 10-minute httpOnly cookie, is used once, then cancelled and deleted. Readwise data is passed straight to your browser and not kept
 
 ## 📁 Project Structure
 
