@@ -1,20 +1,24 @@
 'use client';
 
-import { useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Users, Star, FileText, TrendingUp, Award, RefreshCw, Loader2, Calendar, Clock, History, Zap } from 'lucide-react';
+import { Loader2, RefreshCw, Square } from 'lucide-react';
 import { useIsClient, useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
 import { calculateStats } from '@/lib/stats';
+import { takeawaysFor } from '@/lib/takeaways';
+import { lastTwelveMonths, monthName } from '@/lib/chart-data';
 import { countUnchecked } from '@/lib/open-library';
 import { startLookup, stopLookup, useLookupState } from '@/lib/lookup-store';
-import { Button } from '@/components/ui/button';
-import { StatCard } from '@/components/stats/stat-card';
 import { ColumnBars, RankedBars, describeItems } from '@/components/stats/bars';
-import { lastTwelveMonths } from '@/lib/chart-data';
+import { StorySection, MiniStat, BookFact } from '@/components/stats/story-section';
 import { BookList } from '@/components/books/book-list';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
 
 export default function StatsPage() {
   const router = useRouter();
@@ -22,350 +26,228 @@ export default function StatsPage() {
   const books = useStoredBooks();
   const isDemo = useIsDemoMode();
   const stats = useMemo(() => (books.length > 0 ? calculateStats(books) : null), [books]);
-  const loading = !isClient;
   const lookup = useLookupState();
-  const enriching = lookup.running;
-  const enrichProgress = lookup.progress;
 
   // No library: go to the home page.
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
 
-  // The lookup starts on its own from the layout. This button stops it, or starts it again.
-  const handleLookup = useCallback(() => {
-    if (enriching) stopLookup();
-    else startLookup(books);
-  }, [books, enriching]);
-
-  const uncheckedCount = isDemo ? 0 : countUnchecked(books);
-
-  if (loading) {
+  if (!isClient) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        <div className="space-y-6">
-          <Skeleton className="h-10 w-48" />
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {[1, 2, 3, 4].map((i) => (
-              <Skeleton key={i} className="h-32" />
-            ))}
-          </div>
-          <Skeleton className="h-[400px]" />
+      <div className="container mx-auto max-w-7xl px-4 py-8">
+        <Skeleton className="mb-6 h-12 w-72" />
+        <div className="grid gap-4 lg:grid-cols-4">
+          {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-56" />)}
         </div>
       </div>
     );
   }
-  
+
   if (!stats) return null;
-  
+
+  const t = takeawaysFor(stats);
+  const months = lastTwelveMonths(stats.monthlyReading);
+  const genreItems = stats.topGenres.map(g => ({ label: g.genre, count: g.count }));
+  const ratingItems = [...stats.ratingDistribution].reverse().map(r => ({ label: r.rating === 1 ? '1 star' : `${r.rating} stars`, count: r.count }));
+  const decadeItems = stats.publicationEra.byDecade.map(d => ({ label: d.decade, count: d.count }));
+  const { fastestRead, slowestRead } = stats.readingPace;
+  const showSlowest = slowestRead && slowestRead.days !== fastestRead?.days;
+  const topAuthor = stats.topAuthors[0];
+  const toRead = books.filter(b => b.exclusiveShelf === 'to-read');
+  const reading = books.filter(b => b.exclusiveShelf === 'currently-reading').length;
+  const readBooks = books.filter(b => b.exclusiveShelf === 'read');
+  const unread = stats.totalBooks - stats.booksRead;
+  const uncheckedCount = isDemo ? 0 : countUnchecked(books);
+  const { oldestBook, newestBook, averageYear } = stats.publicationEra;
+
   return (
-    <div className="container mx-auto px-4 py-8 max-w-7xl">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">Your Reading Stats</h1>
-        <p className="text-muted-foreground">
-          An overview of your reading journey based on {stats.booksRead} books you&apos;ve read
-        </p>
-      </div>
-      
-      {/* Key Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        <StatCard
-          title="Books Read"
-          value={stats.booksRead.toLocaleString()}
-          subtitle={`${stats.totalBooks} in library`}
-          icon={<BookOpen className="w-5 h-5" />}
-        />
-        <StatCard
-          title="Pages Read"
-          value={stats.totalPages.toLocaleString()}
-          subtitle={`~${stats.averagePages} per book`}
-          icon={<FileText className="w-5 h-5" />}
-        />
-        <StatCard
-          title="Average Rating"
-          value={stats.averageRating.toFixed(1)}
-          subtitle={`${stats.booksWithRatings} rated`}
-          icon={<Star className="w-5 h-5" />}
-        />
-        <StatCard
-          title="Unique Authors"
-          value={stats.uniqueAuthors.toLocaleString()}
-          subtitle={`${stats.uniqueGenres} genres`}
-          icon={<Users className="w-5 h-5" />}
-        />
-      </div>
-      
-      {/* Reading Timeline - moved up */}
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-primary" />
-            Reading Over Time
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="yearly">
-            <TabsList className="mb-4">
-              <TabsTrigger value="yearly">By Year</TabsTrigger>
-              <TabsTrigger value="monthly">Recent months</TabsTrigger>
-            </TabsList>
-            <TabsContent value="yearly">
-              <ColumnBars
-                items={stats.yearlyReading.map(y => ({ label: String(y.year), count: y.count }))}
-                ariaLabel={`Books read per year: ${describeItems(stats.yearlyReading.map(y => ({ label: String(y.year), count: y.count })))}.`}
-              />
-            </TabsContent>
-            <TabsContent value="monthly">
-              <ColumnBars
-                items={lastTwelveMonths(stats.monthlyReading)}
-                ariaLabel={`Books read in the last 12 months: ${describeItems(lastTwelveMonths(stats.monthlyReading))}.`}
-              />
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-      
-      {/* Publication Era & Reading Pace */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Publication Era */}
-        {stats.publicationEra.averageYear > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <History className="w-5 h-5 text-primary" />
-                Publication Era
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                When your books were originally published
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center p-3 bg-muted rounded-lg">
-                <span className="text-sm text-muted-foreground">Average Publication Year</span>
-                <span className="text-2xl font-bold text-primary">{stats.publicationEra.averageYear}</span>
-              </div>
-              
-              {stats.publicationEra.oldestBook && (
-                <div className="p-3 bg-secondary/50 rounded-lg border border-border/50">
-                  <p className="text-xs text-muted-foreground mb-1">Oldest Read</p>
-                  <p className="font-medium text-sm truncate">{stats.publicationEra.oldestBook.title}</p>
-                  <p className="text-xs text-muted-foreground">{stats.publicationEra.oldestBook.author} ({stats.publicationEra.oldestBook.year})</p>
-                </div>
-              )}
-              
-              {stats.publicationEra.newestBook && (
-                <div className="p-3 bg-secondary/50 rounded-lg border border-border/50">
-                  <p className="text-xs text-muted-foreground mb-1">Newest Read</p>
-                  <p className="font-medium text-sm truncate">{stats.publicationEra.newestBook.title}</p>
-                  <p className="text-xs text-muted-foreground">{stats.publicationEra.newestBook.author} ({stats.publicationEra.newestBook.year})</p>
-                </div>
-              )}
-              
-              {stats.publicationEra.byDecade.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">By Decade</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {stats.publicationEra.byDecade.slice(-6).map(d => (
-                      <div key={d.decade} className="text-center p-2 bg-muted rounded">
-                        <p className="text-xs text-muted-foreground">{d.decade}</p>
-                        <p className="font-bold text-sm">{d.count}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-        
-        {/* Reading Pace */}
-        {stats.readingPace.booksWithPaceData > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Clock className="w-5 h-5 text-primary" />
-                Reading Pace
-              </CardTitle>
-              <p className="text-sm text-muted-foreground">
-                Time from adding a book to finishing it
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center p-3 bg-muted rounded-lg">
-                <span className="text-sm text-muted-foreground">Average Days to Read</span>
-                <span className="text-2xl font-bold text-primary">
-                  {stats.readingPace.averageDaysToRead}
-                  <span className="text-sm font-normal text-muted-foreground ml-1">days</span>
-                </span>
-              </div>
-              
-              {stats.readingPace.fastestRead && (
-                <div className="p-3 bg-green-50 dark:bg-green-950/30 rounded-lg border border-green-200 dark:border-green-900">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Zap className="w-4 h-4 text-green-600 dark:text-green-400" />
-                    <p className="text-xs font-medium text-green-700 dark:text-green-400">Fastest Read</p>
-                  </div>
-                  <p className="font-medium text-sm truncate">{stats.readingPace.fastestRead.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {stats.readingPace.fastestRead.author} — {stats.readingPace.fastestRead.days} days
-                  </p>
-                </div>
-              )}
-              
-              {stats.readingPace.slowestRead && stats.readingPace.slowestRead.days !== stats.readingPace.fastestRead?.days && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-900">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Calendar className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <p className="text-xs font-medium text-amber-700 dark:text-amber-400">Slowest Read</p>
-                  </div>
-                  <p className="font-medium text-sm truncate">{stats.readingPace.slowestRead.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {stats.readingPace.slowestRead.author} — {stats.readingPace.slowestRead.days} days
-                  </p>
-                </div>
-              )}
-              
-              <p className="text-xs text-muted-foreground text-center">
-                Based on {stats.readingPace.booksWithPaceData} books with complete date data
-              </p>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-      
-      {/* Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Genre Distribution */}
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Award className="w-5 h-5 text-primary" />
-                Genre Distribution
-              </CardTitle>
-              {(uncheckedCount > 0 || enriching) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleLookup}
-                  title={enriching ? 'Stop looking up' : undefined}
-                >
-                  {enriching ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      {enrichProgress
-                        ? `${enrichProgress.checked}/${enrichProgress.total}`
-                        : 'Starting...'}
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Look up genres and covers
-                    </>
-                  )}
-                </Button>
-              )}
-            </div>
-            {stats.topGenres.length === 0 && !enriching && (
-              <p className="text-sm text-muted-foreground mt-1">
-                Click &quot;Look up genres and covers&quot; to get genre data from Open Library
-              </p>
+    <div className="pb-4">
+      <header className="container mx-auto flex max-w-7xl flex-col gap-4 px-4 pt-8 pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-[32px] font-extrabold leading-tight md:text-5xl">Your reading stats</h1>
+          <p className="mt-1 text-lg text-ink-muted">
+            {stats.booksRead.toLocaleString()} read, {stats.totalBooks.toLocaleString()} on your shelves
+          </p>
+        </div>
+        {(lookup.running || uncheckedCount > 0) && (
+          <button
+            type="button"
+            onClick={() => (lookup.running ? stopLookup() : startLookup(books))}
+            className="inline-flex min-h-11 items-center gap-2 self-start rounded-full border-2 border-ink bg-white px-4 text-sm font-semibold hover:bg-sand sm:self-auto"
+            aria-live="polite"
+          >
+            {lookup.running ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                {lookup.progress
+                  ? `Looking up covers and genres, ${lookup.progress.checked.toLocaleString()} of ${lookup.progress.total.toLocaleString()}`
+                  : 'Looking up covers and genres'}
+                <Square className="ml-1 size-3 fill-ink" aria-hidden="true" />
+                <span className="sr-only">Stop</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="size-4" aria-hidden="true" />
+                Look up genres and covers
+              </>
             )}
-          </CardHeader>
-          <CardContent>
-            <RankedBars
-              items={stats.topGenres.map(g => ({ label: g.genre, count: g.count }))}
-              ariaLabel={`Top genres: ${describeItems(stats.topGenres.map(g => ({ label: g.genre, count: g.count })))}.`}
+          </button>
+        )}
+      </header>
+
+      <div className="lg:container lg:mx-auto lg:grid lg:max-w-7xl lg:grid-cols-4 lg:gap-4 lg:px-4">
+        {/* 1. Books read */}
+        <StorySection
+          id="books"
+          tone="sun"
+          eyebrow="Books read"
+          title={<>
+            <span className="lg:hidden">You read {plural(stats.booksRead, 'book')}.</span>
+            <span className="hidden leading-none lg:block">{stats.booksRead.toLocaleString()}</span>
+          </>}
+          sub={<span className="lg:hidden">That&apos;s {plural(stats.uniqueAuthors, 'author')} across {plural(stats.uniqueGenres, 'genre')}.</span>}
+          gridClassName="lg:col-span-2 lg:col-start-1 lg:row-start-1"
+          tileTitleClassName="lg:text-[96px]"
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <MiniStat label="Pages" value={stats.totalPages.toLocaleString()} />
+            <MiniStat label="Per book" value={stats.averagePages.toLocaleString()} />
+            <MiniStat label="Authors" value={stats.uniqueAuthors.toLocaleString()} className="hidden lg:block" />
+            <MiniStat label="Genres" value={stats.uniqueGenres.toLocaleString()} />
+          </div>
+        </StorySection>
+
+        {/* 2. Last 12 months */}
+        <StorySection
+          id="months"
+          tone="white"
+          eyebrow="Year by year"
+          title={t.year ?? 'No read dates yet'}
+          sub={months.length > 0 ? `Books finished each month, ${monthName(months[0].key)} to ${monthName(months[11].key)}.` : 'Add read dates on Goodreads to see this.'}
+          gridClassName="lg:col-span-2 lg:col-start-1 lg:row-start-2"
+        >
+          {months.length > 0 && (
+            <ColumnBars
+              items={months}
+              ariaLabel={`Books read in the last 12 months: ${describeItems(months)}.`}
             />
-            {enriching && enrichProgress && (
-              <p className="text-xs text-muted-foreground text-center mt-2">
-                Looking up covers and genres, {enrichProgress.checked.toLocaleString()} of {enrichProgress.total.toLocaleString()}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-        
-        {/* Rating Distribution */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Star className="w-5 h-5 text-primary" />
-              Your Ratings
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+          )}
+        </StorySection>
+
+        {/* 3. Ratings */}
+        <StorySection
+          id="ratings"
+          tone="lilac"
+          eyebrow="Your ratings"
+          title={t.rating ? `${stats.averageRating.toFixed(2)} stars. ${t.rating.word}.` : 'No ratings yet'}
+          sub={t.rating?.line}
+          gridClassName="lg:col-start-3 lg:row-start-1"
+        >
+          {t.rating && (
             <RankedBars
-              items={[...stats.ratingDistribution].reverse().map(r => ({ label: `${r.rating} stars`, count: r.count }))}
-              ariaLabel={`Your ratings: ${describeItems([...stats.ratingDistribution].reverse().map(r => ({ label: `${r.rating} stars`, count: r.count })))}.`}
+              items={ratingItems}
+              onColor
+              ariaLabel={`Your ratings: ${describeItems(ratingItems)}.`}
             />
-          </CardContent>
-        </Card>
-      </div>
-      
-      {/* Top Authors */}
-      {stats.topAuthors.length > 0 && (
-        <Card className="mb-8">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Users className="w-5 h-5 text-primary" />
-              Favorite Authors
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              {stats.topAuthors.slice(0, 10).map((author) => (
-                <div 
-                  key={author.author} 
-                  className="p-3 bg-muted rounded-lg text-center"
-                >
-                  <p className="font-medium text-sm truncate" title={author.author}>
-                    {author.author}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {author.count} books
-                  </p>
-                </div>
-              ))}
+          )}
+        </StorySection>
+
+        {/* 4. Genres */}
+        <StorySection
+          id="genres"
+          tone="coral"
+          eyebrow="Genres"
+          title={t.genre ?? (lookup.running ? 'Genres are on the way' : 'No genres found yet')}
+          sub={t.genre ? `Your top ${plural(genreItems.length, 'genre')} among books you've read.` : 'Genres come from Open Library.'}
+          gridClassName="lg:col-start-3 lg:row-start-2 lg:row-span-2"
+        >
+          {genreItems.length > 0 && (
+            <div className="rounded-[20px] border-2 border-ink bg-paper p-4 sm:p-5">
+              <RankedBars items={genreItems} ariaLabel={`Top genres: ${describeItems(genreItems)}.`} />
             </div>
-          </CardContent>
-        </Card>
-      )}
-      
-      {/* Book List */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <BookOpen className="w-5 h-5 text-primary" />
-            Your Library
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+          )}
+        </StorySection>
+
+        {/* 5. Pace */}
+        <StorySection
+          id="pace"
+          tone="mint"
+          eyebrow="Pace"
+          title={t.pace ? `${t.pace}.` : 'No pace data yet'}
+          sub={t.pace ? `From adding a book to finishing it, across ${plural(stats.readingPace.booksWithPaceData, 'book')}.` : 'Needs books with both an added date and a read date.'}
+          gridClassName="lg:col-start-4 lg:row-start-1"
+        >
+          {(fastestRead || showSlowest) && (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              {fastestRead && <BookFact label="Fastest" title={fastestRead.title} detail={`${fastestRead.author}, ${plural(fastestRead.days, 'day')}`} />}
+              {showSlowest && slowestRead && <BookFact label="Slowest" title={slowestRead.title} detail={`${slowestRead.author}, ${plural(slowestRead.days, 'day')}`} />}
+            </div>
+          )}
+        </StorySection>
+
+        {/* 6. Decades */}
+        <StorySection
+          id="decades"
+          tone="white"
+          eyebrow="When they were written"
+          title={t.decade ?? 'No publication years yet'}
+          sub={averageYear > 0 ? <span className="lg:hidden">Your average book came out in {averageYear}.</span> : undefined}
+          gridClassName="lg:col-start-4 lg:row-start-2"
+        >
+          {decadeItems.length > 0 && (
+            <RankedBars items={decadeItems} ariaLabel={`Books by decade written: ${describeItems(decadeItems)}.`} />
+          )}
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:hidden">
+            {averageYear > 0 && <MiniStat tone="sun" label="Average year" value={averageYear} />}
+            {topAuthor && <MiniStat tone="lilac" label="Most-read author" value={`${topAuthor.author} (${topAuthor.count})`} />}
+            {oldestBook && <BookFact label="Oldest" title={oldestBook.title} detail={`${oldestBook.author}, ${oldestBook.year}`} />}
+            {newestBook && <BookFact label="Newest" title={newestBook.title} detail={`${newestBook.author}, ${newestBook.year}`} />}
+          </div>
+        </StorySection>
+
+        {/* Tiles only shown in the wide grid. The bands above already hold these numbers. */}
+        <Tile className="hidden lg:col-start-1 lg:row-start-3 lg:block">
+          <p className="eyebrow">Average publication year</p>
+          <p className="mt-2 font-display text-[56px] leading-none font-extrabold tracking-[-0.03em]">{averageYear > 0 ? averageYear : 'None yet'}</p>
+          {oldestBook && <p className="mt-3 text-sm text-ink-muted">Oldest: {oldestBook.title} ({oldestBook.year})</p>}
+          {newestBook && <p className="mt-1 text-sm text-ink-muted">Newest: {newestBook.title} ({newestBook.year})</p>}
+        </Tile>
+        <Tile className="hidden lg:col-start-2 lg:row-start-3 lg:block">
+          <p className="eyebrow">Most-read author</p>
+          <p className="mt-2 font-display text-[26px] leading-tight font-extrabold tracking-[-0.03em]">{topAuthor?.author ?? 'None yet'}</p>
+          {topAuthor && <p className="mt-1 text-sm text-ink-muted">{plural(topAuthor.count, 'book')} read</p>}
+          {stats.topAuthors.length > 1 && (
+            <p className="mt-3 text-sm text-ink-muted">
+              Then {stats.topAuthors.slice(1, 4).map(a => `${a.author} (${a.count})`).join(', ')}
+            </p>
+          )}
+        </Tile>
+        <Tile tone="ink" className="hidden lg:col-start-4 lg:row-start-3 lg:block">
+          <p className="eyebrow text-on-dark-muted">On your shelves</p>
+          <p className="mt-2 font-display text-[56px] leading-none font-extrabold tracking-[-0.03em]">{stats.totalBooks.toLocaleString()}</p>
+          <p className="mt-3 text-sm text-on-dark-muted">
+            {unread.toLocaleString()} not read yet: {toRead.length.toLocaleString()} to read, {reading.toLocaleString()} reading now.
+          </p>
+        </Tile>
+      </div>
+
+      {/* Library */}
+      <section aria-labelledby="library-heading" className="container mx-auto mt-10 max-w-7xl px-4">
+        <Tile className="p-5 sm:p-7">
+          <h2 id="library-heading" className="mb-4 text-[28px] font-extrabold">Your library</h2>
           <Tabs defaultValue="read">
             <TabsList className="mb-4">
-              <TabsTrigger value="read">
-                Read ({books.filter(b => b.exclusiveShelf === 'read').length})
-              </TabsTrigger>
-              <TabsTrigger value="to-read">
-                To Read ({books.filter(b => b.exclusiveShelf === 'to-read').length})
-              </TabsTrigger>
-              <TabsTrigger value="all">
-                All ({books.length})
-              </TabsTrigger>
+              <TabsTrigger value="read">Read ({readBooks.length.toLocaleString()})</TabsTrigger>
+              <TabsTrigger value="to-read">To read ({toRead.length.toLocaleString()})</TabsTrigger>
+              <TabsTrigger value="all">All ({books.length.toLocaleString()})</TabsTrigger>
             </TabsList>
-            <TabsContent value="read">
-              <BookList books={books.filter(b => b.exclusiveShelf === 'read')} />
-            </TabsContent>
-            <TabsContent value="to-read">
-              <BookList books={books.filter(b => b.exclusiveShelf === 'to-read')} />
-            </TabsContent>
-            <TabsContent value="all">
-              <BookList books={books} />
-            </TabsContent>
+            <TabsContent value="read"><BookList books={readBooks} /></TabsContent>
+            <TabsContent value="to-read"><BookList books={toRead} /></TabsContent>
+            <TabsContent value="all"><BookList books={books} /></TabsContent>
           </Tabs>
-        </CardContent>
-      </Card>
+        </Tile>
+      </section>
     </div>
   );
 }
-

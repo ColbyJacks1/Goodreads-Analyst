@@ -8,6 +8,7 @@ import { formatGenreName } from '@/lib/genre-normalizer';
 import { formatReadDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { getCoverUrl } from '@/lib/covers';
+import { bookInitials, placeholderTone, TONE_CLASS } from '@/lib/book-placeholder';
 
 interface BookCardProps {
   book: Book;
@@ -15,20 +16,12 @@ interface BookCardProps {
   compact?: boolean;
 }
 
-// Generate initials from title for placeholder
 function getBookInitials(title: string): string {
-  const words = title.split(/\s+/).filter(w => w.length > 0);
-  if (words.length === 1) {
-    return words[0].substring(0, 2).toUpperCase();
-  }
-  return words.slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  return bookInitials(title);
 }
 
-// Generate a consistent color based on title
 function getPlaceholderColor(title: string): string {
-  const colors = ['bg-coral', 'bg-sun', 'bg-mint', 'bg-lilac'];
-  const hash = title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  return colors[hash % colors.length];
+  return TONE_CLASS[placeholderTone(title)];
 }
 
 export function BookCard({ book, showGenres = true, compact = false }: BookCardProps) {
@@ -47,8 +40,8 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             className={cn(
               'w-3.5 h-3.5',
               star <= book.myRating! 
-                ? 'fill-amber-400 text-amber-400' 
-                : 'text-muted-foreground/30'
+                ? 'fill-ink text-ink' 
+                : 'text-ink/25'
             )}
           />
         ))}
@@ -62,9 +55,9 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
   
   if (compact) {
     return (
-      <div className="flex items-center gap-3 p-3 bg-card rounded-lg border hover:bg-muted/50 transition-colors">
+      <div className="flex items-center gap-3 p-3 bg-white rounded-[18px] border-2 border-ink hover:bg-sand transition-colors">
         {/* Cover */}
-        <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden">
+        <div className="w-10 h-14 flex-shrink-0 rounded-md border-2 border-ink overflow-hidden">
           {coverUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain
             <img
@@ -94,7 +87,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
         {/* Rating */}
         {book.myRating && (
           <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+            <Star className="w-3 h-3 fill-ink text-ink" />
             {book.myRating}
           </div>
         )}
@@ -103,9 +96,9 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
   }
   
   return (
-    <div className="group bg-card rounded-xl border overflow-hidden hover:shadow-md transition-all duration-200">
+    <div className="group lift bg-white rounded-[20px] border-2 border-ink overflow-hidden">
       {/* Cover Image */}
-      <div className="aspect-[2/3] bg-muted relative overflow-hidden">
+      <div className="aspect-[2/3] bg-sand relative overflow-hidden border-b-2 border-ink">
         {coverUrl ? (
           <>
             {/* Show placeholder while loading */}
@@ -114,7 +107,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
                 'absolute inset-0 flex flex-col items-center justify-center',
                 getPlaceholderColor(book.title)
               )}>
-                <span className="text-3xl font-bold text-ink">{getBookInitials(book.title)}</span>
+                <span className="font-display text-3xl font-extrabold text-ink">{getBookInitials(book.title)}</span>
               </div>
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain */}
@@ -124,7 +117,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
               loading="lazy"
               decoding="async"
               className={cn(
-                'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300',
+                'w-full h-full object-cover',
                 !imageLoaded && 'opacity-0'
               )}
               onLoad={() => setLoadedUrl(coverUrl)}
@@ -136,7 +129,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             'w-full h-full flex flex-col items-center justify-center p-4 text-center',
             getPlaceholderColor(book.title)
           )}>
-            <span className="text-3xl font-bold text-ink mb-2">{getBookInitials(book.title)}</span>
+            <span className="font-display text-3xl font-extrabold text-ink mb-2">{getBookInitials(book.title)}</span>
             <span className="text-xs text-ink/80 line-clamp-2 px-2">{book.title}</span>
           </div>
         )}
@@ -144,15 +137,15 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
       
       {/* Content */}
       <div className="p-4 space-y-2">
-        <h3 className="font-semibold line-clamp-2 leading-tight">{book.title}</h3>
-        <p className="text-sm text-muted-foreground">{book.author}</p>
+        <h3 className="font-display text-base font-semibold line-clamp-2 leading-tight tracking-[-0.02em]">{book.title}</h3>
+        <p className="text-sm text-ink-muted">{book.author}</p>
         
         {/* Rating */}
         {renderRating()}
         
         {/* Date Read */}
         {book.dateRead && (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-ink-muted">
             Read: {formatReadDate(book.dateRead)}
           </p>
         )}
@@ -161,7 +154,7 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
         {showGenres && book.genres.length > 0 && (
           <div className="flex flex-wrap gap-1 pt-1">
             {book.genres.slice(0, 3).map((genre) => (
-              <Badge key={genre} variant="secondary" className="text-xs">
+              <Badge key={genre} variant="secondary" className="px-2 py-0.5 text-xs">
                 {formatGenreName(genre)}
               </Badge>
             ))}
