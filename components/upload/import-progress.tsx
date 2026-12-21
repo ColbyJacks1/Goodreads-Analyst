@@ -32,9 +32,9 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
   const getStageIcon = () => {
     switch (progress.stage) {
       case 'parsing':
-        return <Loader2 className="w-6 h-6 animate-spin text-primary" />;
+        return <Loader2 className="w-6 h-6 animate-spin text-ink" />;
       case 'complete':
-        return <CheckCircle2 className="w-6 h-6 text-green-500" />;
+        return <CheckCircle2 className="w-6 h-6 text-ink" />;
       case 'error':
         return <AlertCircle className="w-6 h-6 text-destructive" />;
       default:
@@ -47,7 +47,7 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
       case 'parsing':
         return 'Reading your library...';
       case 'complete':
-        return 'Import complete!';
+        return 'Import complete';
       case 'error':
         return 'Something went wrong';
       default:
@@ -77,13 +77,13 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
       {/* Book count */}
       {progress.current > 0 && (
         <div className={cn(
-          'text-center py-4 px-6 rounded-lg',
-          progress.stage === 'complete' ? 'bg-green-500/10' : 'bg-muted'
+          'text-center py-4 px-6 rounded-[20px] border-2 border-ink',
+          progress.stage === 'complete' ? 'bg-mint' : 'bg-sun'
         )}>
-          <div className="text-3xl font-bold text-primary">
+          <div className="font-display text-4xl font-extrabold text-ink">
             {progress.current.toLocaleString()}
           </div>
-          <div className="text-sm text-muted-foreground">
+          <div className="text-sm text-ink">
             {progress.stage === 'complete' ? 'books imported' : 'books processed'}
           </div>
         </div>
@@ -91,17 +91,17 @@ export function ImportProgressDisplay({ progress }: ImportProgressDisplayProps) 
       
       {/* Fun fact while waiting */}
       {progress.stage === 'parsing' && (
-        <div className="text-center p-4 bg-muted/50 rounded-lg">
-          <p className="text-sm text-muted-foreground italic">
-            💡 {randomFact}
+        <div className="text-center p-4 bg-sand rounded-[20px]">
+          <p className="text-sm text-ink-muted">
+            {randomFact}
           </p>
         </div>
       )}
       
       {/* Error message */}
       {progress.stage === 'error' && (
-        <div className="p-4 bg-destructive/10 rounded-lg text-center">
-          <p className="text-sm text-destructive">{progress.message}</p>
+        <div className="p-4 bg-white border-2 border-destructive rounded-[20px] text-center" role="alert">
+          <p className="text-sm font-medium text-destructive">{progress.message}</p>
         </div>
       )}
     </div>

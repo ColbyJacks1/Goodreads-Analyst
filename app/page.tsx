@@ -1,64 +1,60 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Sparkles, BarChart3, ArrowRight, PlayCircle, Brain, MessageSquare, User } from 'lucide-react';
+import { ArrowRight, PlayCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tile, Eyebrow } from '@/components/ui/tile';
 import { FileDropzone } from '@/components/upload/file-dropzone';
 import { ImportProgressDisplay } from '@/components/upload/import-progress';
-import { ExportGuideButton, ExportGuideTooltip } from '@/components/home/export-guide';
-import { EXAMPLE_PREVIEWS } from '@/lib/demo-data';
+import { ExportGuideButton } from '@/components/home/export-guide';
+import { EXAMPLE_PREVIEWS, DEMO_BOOKS, DEMO_ANALYSIS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
+import { calculateStats } from '@/lib/stats';
 import { saveBooks, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
-import { useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
+import { useStoredBooks, useIsDemoMode, useIsClient } from '@/lib/storage-hooks';
 import { startAnalysis, resetAnalysisState } from '@/lib/background-analysis';
 import { track } from '@vercel/analytics';
 import { ImportProgress } from '@/lib/types';
 
+const IDLE: ImportProgress = { stage: 'idle', current: 0, total: 0, message: '' };
+
+/** "INFJ - The Philosophical Adventurer" -> ["INFJ", "The Philosophical Adventurer"] */
+function splitType(value: string): [string, string] {
+  const i = value.indexOf(' - ');
+  return i < 0 ? [value, ''] : [value.slice(0, i), value.slice(i + 3)];
+}
+
 export default function HomePage() {
   const router = useRouter();
+  const isClient = useIsClient();
   const storedBooks = useStoredBooks();
   const existingBookCount = storedBooks.length;
   const readBookCount = storedBooks.filter(b => b.exclusiveShelf === 'read').length;
   const isDemo = useIsDemoMode();
-  const [progress, setProgress] = useState<ImportProgress>({
-    stage: 'idle',
-    current: 0,
-    total: 0,
-    message: '',
-  });
-  
-  const handleFileSelect = useCallback(async (file: File) => {
-    setProgress({
-      stage: 'parsing',
-      current: 0,
-      total: 0,
-      message: 'Reading CSV file...',
-    });
-    
+  const [progress, setProgress] = useState<ImportProgress>(IDLE);
+  const demoStats = useMemo(() => calculateStats(DEMO_BOOKS), []);
+  const [demoType, demoArchetype] = splitType(EXAMPLE_PREVIEWS.profile.type);
+  const demoPicks = DEMO_ANALYSIS.recommendations?.recommendations ?? [];
+
+  const handleFileSelect = async (file: File) => {
+    setProgress({ stage: 'parsing', current: 0, total: 0, message: 'Reading CSV file...' });
+
     try {
-      // Parse the CSV file
       const result = await parseGoodreadsCsv(file);
-      
+
       if (!result.success) {
-        setProgress({
-          stage: 'error',
-          current: 0,
-          total: 0,
-          message: result.errors[0] || 'Failed to parse CSV file',
-        });
+        setProgress({ stage: 'error', current: 0, total: 0, message: result.errors[0] || 'Failed to parse CSV file' });
         return;
       }
-      
+
       setProgress({
         stage: 'parsing',
         current: result.books.length,
         total: result.books.length,
         message: `Found ${result.books.length} books`,
       });
-      
+
       const saved = saveBooks(result.books);
       if (!saved.ok) {
         setProgress({
@@ -73,22 +69,21 @@ export default function HomePage() {
       }
       const books = result.books;
 
-      // Track CSV upload
       const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
       track('csv_uploaded', { totalBooks: books.length, booksRead: readCount });
-      
-      // Start AI analysis in the background immediately
+
+      // Start the AI analysis in the background right away. The cover lookup
+      // starts on its own from the layout.
       resetAnalysisState();
       startAnalysis(books);
-      
+
       setProgress({
         stage: 'complete',
         current: books.length,
         total: books.length,
-        message: 'Import complete! AI analysis starting in background...',
+        message: 'Import complete. Your roast is on its way.',
       });
-      router.push('/stats');
-
+      router.push('/analyze');
     } catch (error) {
       console.error('Import error:', error);
       setProgress({
@@ -98,9 +93,9 @@ export default function HomePage() {
         message: error instanceof Error ? error.message : 'An error occurred during import',
       });
     }
-  }, [router]);
-  
-  const handleClearData = useCallback(() => {
+  };
+
+  const handleClearData = () => {
     if (!isDemo && !window.confirm('This removes your library and analysis from this browser. Continue?')) {
       return;
     }
@@ -108,234 +103,140 @@ export default function HomePage() {
     clearAnalysis();
     clearDemoData();
     resetAnalysisState();
-    setProgress({
-      stage: 'idle',
-      current: 0,
-      total: 0,
-      message: '',
-    });
-  }, [isDemo]);
+    setProgress(IDLE);
+  };
 
-  const handleTryDemo = useCallback(() => {
+  const openDemo = (href: string) => {
     loadDemoData();
     track('demo_started');
-    router.push('/stats');
-  }, [router]);
-  
-  const isProcessing = progress.stage === 'parsing';
-  
-  return (
-    <div className="min-h-screen bg-paper">
-      <div className="container mx-auto px-4 py-16 max-w-4xl">
-        {/* Hero Section */}
-        <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center p-3 bg-primary/10 rounded-full mb-6">
-            <BookOpen className="w-10 h-10 text-primary" />
-          </div>
-          
-          <h1 className="text-4xl md:text-5xl font-bold tracking-tight mb-4">
-            Goodreads Analyzer
-          </h1>
-          
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-            Discover what your reading history reveals about you. Get AI-powered insights, 
-            personalized recommendations, and a humorous roast of your literary choices.
+    router.push(href);
+  };
+
+  const isWorking = progress.stage !== 'idle';
+
+  // Library already loaded: a short welcome.
+  if (isClient && existingBookCount > 0 && !isWorking) {
+    return (
+      <div className="container mx-auto max-w-3xl px-4 py-12 sm:py-20">
+        <Tile tone="sun" className="p-8 sm:p-12">
+          {isDemo && <Eyebrow className="mb-3">Demo mode</Eyebrow>}
+          <h1 className="text-[32px] font-extrabold leading-[1.05] sm:text-5xl">Welcome back.</h1>
+          <p className="mt-3 text-lg">
+            {readBookCount.toLocaleString()} books read, {existingBookCount.toLocaleString()} on your shelves.
           </p>
-        </div>
-        
-        {/* Features */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-12">
-          <div className="flex items-center gap-3 p-4 bg-card rounded-lg border">
-            <Sparkles className="w-5 h-5 text-primary flex-shrink-0" />
-            <span className="text-sm">AI-powered personality analysis</span>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Button size="lg" onClick={() => router.push('/analyze')}>
+              See your roast
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Button>
+            <Button size="lg" variant="outline" onClick={handleClearData}>
+              Clear and upload new file
+            </Button>
           </div>
-          <div className="flex items-center gap-3 p-4 bg-card rounded-lg border">
-            <BarChart3 className="w-5 h-5 text-primary flex-shrink-0" />
-            <span className="text-sm">Beautiful reading statistics</span>
-          </div>
-          <div className="flex items-center gap-3 p-4 bg-card rounded-lg border">
-            <BookOpen className="w-5 h-5 text-primary flex-shrink-0" />
-            <span className="text-sm">Personalized recommendations</span>
-          </div>
-        </div>
-        
-        {/* Upload Section */}
-        <div className="bg-card rounded-2xl border p-8 shadow-sm">
-          {progress.stage === 'idle' ? (
-            <>
-              {existingBookCount > 0 ? (
-                <div className="space-y-6">
-                  <div className="text-center p-6 bg-muted rounded-xl">
-                    {isDemo && (
-                      <div className="inline-flex items-center gap-1.5 px-3 py-1 mb-3 bg-primary/10 rounded-full text-sm font-medium text-primary">
-                        <Sparkles className="w-3.5 h-3.5" />
-                        Demo Mode
-                      </div>
-                    )}
-                    <p className="text-lg font-medium mb-2">
-                      {readBookCount.toLocaleString()} books read are loaded
-                    </p>
-                    <p className="text-sm text-muted-foreground mb-4">
-                      {isDemo 
-                        ? 'Explore the app with sample data, or upload your own library'
-                        : 'Continue exploring your library or upload a new file'
-                      }
-                    </p>
-                    <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                      <Button onClick={() => router.push('/stats')}>
-                        View My Stats
-                        <ArrowRight className="w-4 h-4 ml-2" />
-                      </Button>
-                      <Button variant="outline" onClick={handleClearData}>
-                        Clear and upload new file
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* File upload with help tooltip */}
-                  <div className="relative">
-                    <div className="absolute top-2 right-2 z-10">
-                      <ExportGuideTooltip />
-                    </div>
-                    <FileDropzone onFileSelect={handleFileSelect} disabled={isProcessing} />
-                  </div>
-                  
-                  {/* Export help link */}
-                  <div className="text-center">
-                    <ExportGuideButton />
-                  </div>
-                  
-                  {/* Demo option */}
-                  <div className="flex items-center gap-4">
-                    <div className="flex-1 h-px bg-border" />
-                    <span className="text-sm text-muted-foreground">or</span>
-                    <div className="flex-1 h-px bg-border" />
-                  </div>
-                  
-                  <div className="text-center">
-                    <Button 
-                      variant="ghost" 
-                      onClick={handleTryDemo}
-                      className="gap-2 text-muted-foreground hover:text-foreground"
-                    >
-                      <PlayCircle className="w-4 h-4" />
-                      Try with sample data
-                    </Button>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      See how it works without uploading anything
-                    </p>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <ImportProgressDisplay progress={progress} />
-          )}
-        </div>
-        
-        {/* Below-fold content when no books uploaded */}
-        {existingBookCount === 0 && progress.stage === 'idle' && (
-          <>
-            {/* Example Previews */}
-            <div className="mt-12">
-              <h2 className="text-xl font-bold text-center mb-6">
-                What You&apos;ll Discover
-              </h2>
-              
-              <Tabs defaultValue="roast" className="w-full">
-                <TabsList className="grid w-full grid-cols-3 mb-4">
-                  <TabsTrigger value="roast" className="text-xs sm:text-sm gap-1">
-                    <MessageSquare className="w-3.5 h-3.5 hidden sm:inline" />
-                    Roast
-                  </TabsTrigger>
-                  <TabsTrigger value="profile" className="text-xs sm:text-sm gap-1">
-                    <User className="w-3.5 h-3.5 hidden sm:inline" />
-                    Profile
-                  </TabsTrigger>
-                  <TabsTrigger value="year" className="text-xs sm:text-sm gap-1">
-                    <Brain className="w-3.5 h-3.5 hidden sm:inline" />
-                    Year Review
-                  </TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="roast">
-                  <Card className="bg-sun">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-lg flex items-center gap-2 text-amber-700 dark:text-amber-400">
-                        <MessageSquare className="w-5 h-5" />
-                        {EXAMPLE_PREVIEWS.roast.title}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="text-foreground/80 italic mb-3">
-                        &ldquo;{EXAMPLE_PREVIEWS.roast.preview}&rdquo;
-                      </p>
-                      <p className="text-sm text-foreground/60">
-                        Sample: &ldquo;{EXAMPLE_PREVIEWS.roast.fullQuote}&rdquo;
-                      </p>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-                
-                <TabsContent value="profile">
-                  <Card className="bg-lilac">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-lg flex items-center gap-2 text-purple-700 dark:text-purple-400">
-                        <User className="w-5 h-5" />
-                        {EXAMPLE_PREVIEWS.profile.title}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="font-semibold text-foreground mb-2">
-                        {EXAMPLE_PREVIEWS.profile.type}
-                      </p>
-                      <p className="text-foreground/80">
-                        {EXAMPLE_PREVIEWS.profile.preview}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-                
-                <TabsContent value="year">
-                  <Card className="bg-mint">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-lg flex items-center gap-2 text-teal-700 dark:text-teal-400">
-                        <Brain className="w-5 h-5" />
-                        {EXAMPLE_PREVIEWS.yearSummary.title}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <p className="font-semibold text-foreground mb-2">
-                        {EXAMPLE_PREVIEWS.yearSummary.headline}
-                      </p>
-                      <p className="text-foreground/80">
-                        {EXAMPLE_PREVIEWS.yearSummary.preview}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </TabsContent>
-              </Tabs>
-              
-              <div className="text-center mt-6">
-                <Button onClick={handleTryDemo} variant="outline" className="gap-2">
-                  <PlayCircle className="w-4 h-4" />
-                  See Full Demo
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-        
-        {/* Privacy Note */}
-        <p className="text-center text-xs text-muted-foreground mt-8 max-w-lg mx-auto">
-          Your CSV stays in your browser. AI features send your titles, authors, ratings, dates and
-          review text (shortened) to Google Gemini to generate insights. Google may use data sent
-          through its free API to improve its products. We don&apos;t store your library.
-          Not affiliated with Goodreads or Amazon.
-        </p>
+        </Tile>
       </div>
+    );
+  }
+
+  return (
+    <div className="container mx-auto max-w-5xl px-4 py-6 sm:py-14">
+      <div className="text-center">
+        <h1 className="mx-auto max-w-3xl text-[32px] font-extrabold leading-[1.05] sm:text-5xl">
+          What does your bookshelf say about you?
+        </h1>
+        <figure className="mx-auto mt-5 inline-block max-w-xl -rotate-[1.5deg] rounded-[22px] border-2 border-ink bg-coral px-5 py-4 text-left motion-reduce:rotate-0">
+          <blockquote className="font-display text-lg font-semibold leading-snug tracking-[-0.02em] sm:text-xl">
+            &ldquo;{EXAMPLE_PREVIEWS.roast.fullQuote}&rdquo;
+          </blockquote>
+          <figcaption className="eyebrow mt-2">From a sample roast</figcaption>
+        </figure>
+      </div>
+
+      <div className="mt-6 sm:mt-10">
+        {isWorking ? (
+          <Tile className="py-10">
+            <ImportProgressDisplay progress={progress} />
+            {progress.stage === 'error' && (
+              <div className="mt-6 text-center">
+                <Button variant="outline" onClick={() => setProgress(IDLE)}>Try another file</Button>
+              </div>
+            )}
+          </Tile>
+        ) : (
+          <div className="grid gap-5 md:grid-cols-[3fr_2fr]">
+            <FileDropzone onFileSelect={handleFileSelect} />
+            <button
+              type="button"
+              onClick={() => openDemo('/analyze')}
+              className="lift flex flex-row items-center gap-4 rounded-[26px] border-2 border-ink bg-ink p-5 text-left text-white md:min-h-40 md:flex-col md:items-start md:justify-between md:gap-6 md:p-7"
+            >
+              <PlayCircle className="size-9 shrink-0 text-sun" aria-hidden="true" />
+              <span>
+                <span className="block font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-[28px]">
+                  No file? Try the demo
+                </span>
+                <span className="mt-2 block text-[15px] text-on-dark-muted">
+                  A sample library of {DEMO_BOOKS.length} books. Nothing to upload.
+                </span>
+              </span>
+            </button>
+          </div>
+        )}
+        {!isWorking && (
+          <div className="mt-4 text-center">
+            <ExportGuideButton />
+          </div>
+        )}
+      </div>
+
+      {!isWorking && (
+        <section className="mt-14" aria-labelledby="also-heading">
+          <h2 id="also-heading" className="mb-5 text-2xl font-extrabold sm:text-[28px]">What else you get</h2>
+          <div className="grid gap-4 md:grid-cols-3">
+            <DemoTile tone="lilac" eyebrow="Your reader type" onClick={() => openDemo('/analyze?tab=profile')}>
+              <span className="block font-display text-5xl font-extrabold tracking-[-0.03em]">{demoType}</span>
+              <span className="mt-1 block text-lg font-semibold">{demoArchetype}</span>
+            </DemoTile>
+            <DemoTile tone="sun" eyebrow="Your stats" onClick={() => openDemo('/stats')}>
+              <span className="block font-display text-5xl font-extrabold tracking-[-0.03em]">
+                {demoStats.averageRating.toFixed(2)}
+              </span>
+              <span className="mt-1 block text-lg font-semibold">stars on average, plus every chart</span>
+            </DemoTile>
+            <DemoTile tone="mint" eyebrow="Book picks" onClick={() => openDemo('/recommendations')}>
+              <span className="block font-display text-2xl font-extrabold leading-tight tracking-[-0.03em]">
+                {demoPicks[0]?.title ?? 'Books picked for you'}
+              </span>
+              <span className="mt-1 block text-lg font-semibold">
+                and {Math.max(0, demoPicks.length - 1)} more, all new to you
+              </span>
+            </DemoTile>
+          </div>
+        </section>
+      )}
     </div>
+  );
+}
+
+function DemoTile({ tone, eyebrow, onClick, children }: {
+  tone: 'lilac' | 'sun' | 'mint';
+  eyebrow: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const bg = { lilac: 'bg-lilac', sun: 'bg-sun', mint: 'bg-mint' }[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`lift flex flex-col rounded-[26px] border-2 border-ink p-6 text-left text-ink ${bg}`}
+    >
+      <span className="eyebrow mb-3">{eyebrow}</span>
+      {children}
+      <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold underline decoration-2 underline-offset-4">
+        See it in the demo
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </span>
+    </button>
   );
 }
