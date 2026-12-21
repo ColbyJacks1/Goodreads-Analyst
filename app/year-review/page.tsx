@@ -115,7 +115,7 @@ export default function YearReviewPage() {
           </div>
           {yearStats && yearStats.booksRead > 0 && (
             <div className="shrink-0">
-              <YearShareButton stats={yearStats} summary={yearSummary} />
+              <YearShareButton stats={yearStats} summary={yearSummary} books={books} />
             </div>
           )}
         </div>
