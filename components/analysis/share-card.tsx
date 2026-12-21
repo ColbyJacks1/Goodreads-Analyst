@@ -75,13 +75,8 @@ export function ShareButton({ analysis, books }: { analysis: FullAnalysis; books
   
   return (
     <>
-      <Button 
-        variant="outline" 
-        size="sm" 
-        onClick={() => setShowModal(true)}
-        className="gap-2"
-      >
-        <Share2 className="w-4 h-4" />
+      <Button onClick={() => setShowModal(true)} className="shrink-0">
+        <Share2 className="size-4" aria-hidden="true" />
         Share
       </Button>
       

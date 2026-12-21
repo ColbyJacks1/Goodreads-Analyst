@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, type ReactNode } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
 import { useCooldown } from '@/lib/use-cooldown';
-import { Sparkles, Flame, User, Lightbulb, BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import { useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
 import { setRoastSeen } from '@/lib/storage';
 import { useAnalysisState, startAnalysis, retrySection, type SectionState } from '@/lib/background-analysis';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RoastCard } from '@/components/analysis/roast-card';
-import { RecommendationList } from '@/components/analysis/recommendation-card';
 import { ProfileCard } from '@/components/analysis/profile-card';
 import { InsightCard } from '@/components/analysis/insight-card';
 import { ShareButton } from '@/components/analysis/share-card';
@@ -19,24 +20,39 @@ import { CooldownNote, cooldownLabel } from '@/components/recommendations/cooldo
 
 const COOLDOWN_SECONDS = 30;
 
+const TABS = [
+  { id: 'roast', label: 'Roast', writing: 'Writing your roast...' },
+  { id: 'profile', label: 'Reader profile', writing: 'Writing your reader profile...' },
+  { id: 'insights', label: 'Insights', writing: 'Writing your insights...' },
+] as const;
+
+type TabId = (typeof TABS)[number]['id'];
+
+function isTab(value: string | null): value is TabId {
+  return TABS.some(t => t.id === value);
+}
+
 interface SectionTabProps {
   state: SectionState;
   hasContent: boolean;
-  emptyText: string;
+  writing: string;
   onGenerate: () => void;
   onRetry: () => void;
   children: ReactNode;
 }
 
-function SectionTab({ state, hasContent, emptyText, onGenerate, onRetry, children }: SectionTabProps) {
+function SectionTab({ state, hasContent, writing, onGenerate, onRetry, children }: SectionTabProps) {
   if (state.status === 'running') {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <Loader2 className="w-10 h-10 animate-spin text-primary mb-4" />
-        <p className="text-lg font-medium">Analyzing your reading history...</p>
-        <p className="text-sm text-muted-foreground mt-1">
-          This may take a moment
-        </p>
+      <div aria-busy="true">
+        <p className="mb-5 text-lg font-semibold" role="status">{writing} It takes about half a minute.</p>
+        <div className="grid gap-4 md:grid-cols-2">
+          <Skeleton className="h-56 md:col-span-2" />
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+          <Skeleton className="h-36" />
+        </div>
       </div>
     );
   }
@@ -44,33 +60,33 @@ function SectionTab({ state, hasContent, emptyText, onGenerate, onRetry, childre
   return (
     <>
       {state.status === 'error' && (
-        <div className="mb-6 p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
-          <p className="text-destructive text-sm">{state.error}</p>
-          <Button variant="outline" size="sm" className="mt-2" onClick={onRetry}>
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Try Again
+        <Tile className="mb-6 border-destructive" role="alert">
+          <p className="font-semibold text-destructive">{state.error}</p>
+          <Button variant="outline" className="mt-3" onClick={onRetry}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            Try again
           </Button>
-        </div>
+        </Tile>
       )}
       {hasContent ? children : state.status !== 'error' && (
-        <div className="text-center py-12">
-          <p className="text-muted-foreground">{emptyText}</p>
-          <Button className="mt-4" onClick={onGenerate}>
-            Generate Analysis
-          </Button>
-        </div>
+        <Tile tone="sun" className="text-center">
+          <p className="text-lg">Nothing here yet.</p>
+          <Button size="lg" className="mt-4" onClick={onGenerate}>Write it now</Button>
+        </Tile>
       )}
     </>
   );
 }
 
-export default function AnalyzePage() {
+function AboutYou() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isClient = useIsClient();
   const books = useStoredBooks();
   const analysis = useStoredAnalysis();
   const state = useAnalysisState();
-  const [activeTab, setActiveTab] = useState('roast');
+  const tabParam = searchParams.get('tab');
+  const activeTab: TabId = isTab(tabParam) ? tabParam : 'roast';
 
   const cooldown = useCooldown(COOLDOWN_SECONDS);
   const cooldownRemaining = cooldown.remaining;
@@ -86,20 +102,13 @@ export default function AnalyzePage() {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
 
-  if (!isClient || books.length === 0) {
-    return (
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <Skeleton className="h-10 w-64 mb-6" />
-        <Skeleton className="h-12 w-full mb-6" />
-        <Skeleton className="h-[400px]" />
-      </div>
-    );
-  }
+  if (!isClient || books.length === 0) return <AboutYouSkeleton />;
 
   const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
-  const hasQuick = !!(analysis?.roast && analysis?.recommendations);
+  const hasQuick = !!analysis?.roast;
   const hasDeep = !!(analysis?.profile && analysis?.insights);
   const anyRunning = state.quick.status === 'running' || state.deep.status === 'running';
+  const tab = TABS.find(t => t.id === activeTab)!;
 
   const generate = () => startAnalysis(books);
   const regenerate = () => {
@@ -109,119 +118,106 @@ export default function AnalyzePage() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      {/* Header */}
-      <div className="mb-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
-              <Sparkles className="w-8 h-8 text-primary" />
-              AI Analysis
-            </h1>
-            <p className="text-muted-foreground">
-              Deep insights into your reading personality based on {readCount.toLocaleString()} books you&apos;ve read
+    <div className="container mx-auto max-w-6xl px-4 py-8">
+      <header className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[32px] leading-tight font-extrabold md:text-5xl">About you</h1>
+          <p className="mt-1 text-lg text-ink-muted">What {readCount.toLocaleString()} books you&apos;ve read say about you</p>
+          {state.meta && (
+            <p className="mt-1 text-sm text-ink-muted">
+              We used your {state.meta.readUsed.toLocaleString()} most recent books out of {state.meta.readTotal.toLocaleString()}.
             </p>
-            {state.meta && (
-              <p className="text-sm text-muted-foreground mt-1">
-                Analyzed your {state.meta.readUsed.toLocaleString()} most recent books out of {state.meta.readTotal.toLocaleString()}.
-              </p>
-            )}
-          </div>
-          {analysis && (
-            <ShareButton analysis={analysis} books={books} />
           )}
         </div>
-      </div>
+        {analysis && <ShareButton analysis={analysis} books={books} />}
+      </header>
 
-      {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4 mb-6">
-          <TabsTrigger value="roast" className="flex items-center gap-2">
-            <Flame className="w-4 h-4" />
-            <span>Roast</span>
-          </TabsTrigger>
-          <TabsTrigger value="profile" className="flex items-center gap-2">
-            <User className="w-4 h-4" />
-            <span>Profile</span>
-          </TabsTrigger>
-          <TabsTrigger value="insights" className="flex items-center gap-2">
-            <Lightbulb className="w-4 h-4" />
-            <span>Insights</span>
-          </TabsTrigger>
-          <TabsTrigger value="recommendations" className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4" />
-            <span>Recs</span>
-          </TabsTrigger>
-        </TabsList>
+      <nav aria-label="About you sections" className="mb-8">
+        <ul className="flex flex-wrap gap-2">
+          {TABS.map(t => {
+            const active = t.id === activeTab;
+            return (
+              <li key={t.id}>
+                <Link
+                  href={t.id === 'roast' ? '/analyze' : `/analyze?tab=${t.id}`}
+                  scroll={false}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'inline-flex min-h-11 items-center rounded-full border-2 border-ink px-5 text-[15px] font-semibold transition-colors',
+                    active ? 'bg-coral' : 'bg-white hover:bg-sand',
+                  )}
+                >
+                  {t.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
-        <TabsContent value="roast">
-          <SectionTab
-            state={state.quick}
-            hasContent={hasQuick}
-            emptyText="Click the button below to generate your literary roast"
-            onGenerate={generate}
-            onRetry={() => retrySection('quick', books)}
-          >
-            {analysis?.roast && <RoastCard roast={analysis.roast} />}
-          </SectionTab>
-        </TabsContent>
+      {activeTab === 'roast' && (
+        <SectionTab
+          state={state.quick}
+          hasContent={hasQuick}
+          writing={tab.writing}
+          onGenerate={generate}
+          onRetry={() => retrySection('quick', books)}
+        >
+          {analysis?.roast && <RoastCard roast={analysis.roast} readCount={readCount} />}
+        </SectionTab>
+      )}
 
-        <TabsContent value="profile">
-          <SectionTab
-            state={state.deep}
-            hasContent={hasDeep}
-            emptyText="Click the button below to generate your reader profile"
-            onGenerate={generate}
-            onRetry={() => retrySection('deep', books)}
-          >
-            {analysis?.profile && <ProfileCard profile={analysis.profile} />}
-          </SectionTab>
-        </TabsContent>
+      {activeTab === 'profile' && (
+        <SectionTab
+          state={state.deep}
+          hasContent={hasDeep}
+          writing={tab.writing}
+          onGenerate={generate}
+          onRetry={() => retrySection('deep', books)}
+        >
+          {analysis?.profile && <ProfileCard profile={analysis.profile} archetype={analysis.insights?.readerArchetype} />}
+        </SectionTab>
+      )}
 
-        <TabsContent value="insights">
-          <SectionTab
-            state={state.deep}
-            hasContent={hasDeep}
-            emptyText="Click the button below to discover literary insights"
-            onGenerate={generate}
-            onRetry={() => retrySection('deep', books)}
-          >
-            {analysis?.insights && <InsightCard insights={analysis.insights} />}
-          </SectionTab>
-        </TabsContent>
+      {activeTab === 'insights' && (
+        <SectionTab
+          state={state.deep}
+          hasContent={hasDeep}
+          writing={tab.writing}
+          onGenerate={generate}
+          onRetry={() => retrySection('deep', books)}
+        >
+          {analysis?.insights && <InsightCard insights={analysis.insights} />}
+        </SectionTab>
+      )}
 
-        <TabsContent value="recommendations">
-          <SectionTab
-            state={state.quick}
-            hasContent={hasQuick}
-            emptyText="Recommendations will appear after analysis"
-            onGenerate={generate}
-            onRetry={() => retrySection('quick', books)}
-          >
-            {analysis?.recommendations && (
-              <RecommendationList
-                recommendations={analysis.recommendations.recommendations}
-                genreExpansion={analysis.recommendations.genreExpansion}
-              />
-            )}
-          </SectionTab>
-        </TabsContent>
-      </Tabs>
-
-      {/* Regenerate Button */}
       {hasQuick && hasDeep && !anyRunning && (
-        <div className="mt-8 text-center">
-          <Button
-            variant="outline"
-            onClick={regenerate}
-            disabled={cooldownRemaining > 0}
-          >
-            <RefreshCw className="w-4 h-4 mr-2" />
-            {cooldownLabel(cooldownRemaining, 'Regenerate Analysis')}
+        <div className="mt-12 flex flex-col items-center">
+          <Button variant="outline" onClick={regenerate} disabled={cooldownRemaining > 0}>
+            <RefreshCw className="size-4" aria-hidden="true" />
+            {cooldownLabel(cooldownRemaining, 'Write it all again')}
           </Button>
           <CooldownNote remaining={cooldownRemaining} />
         </div>
       )}
     </div>
+  );
+}
+
+function AboutYouSkeleton() {
+  return (
+    <div className="container mx-auto max-w-6xl px-4 py-8">
+      <Skeleton className="mb-6 h-12 w-64" />
+      <Skeleton className="mb-8 h-11 w-96 max-w-full" />
+      <Skeleton className="h-[400px]" />
+    </div>
+  );
+}
+
+export default function AnalyzePage() {
+  return (
+    <Suspense fallback={<AboutYouSkeleton />}>
+      <AboutYou />
+    </Suspense>
   );
 }
