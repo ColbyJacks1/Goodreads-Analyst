@@ -29,3 +29,11 @@ export const MAX_LIBRARY_CHARS = 200_000;
 export const MAX_EXCLUDED_BOOKS = 200;
 /** Picks kept after grounding, so Find books has spares to swap in. */
 export const MAX_GROUNDED_PICKS = 8;
+/** Longest note the user can add when asking for a section again. */
+export const MAX_NOTE_CHARS = 500;
+/** The last version of a section, as text, sent back with a rewrite. */
+export const MAX_PREVIOUS_CHARS = 8000;
+/** Books picked in code for a rewrite to build on instead. */
+export const REWRITE_EVIDENCE_BOOKS = 15;
+/** Books the last version leaned on, listed at most. */
+export const MAX_CITED_BOOKS = 25;

@@ -10,7 +10,7 @@ const list = (item: z.ZodString, description: string) => z.array(item).min(1).de
 export const level = z.enum(['High', 'Medium', 'Low']);
 export const confidence = z.enum(['high', 'medium', 'low']);
 
-// ---------- Quick analysis: roast and recommendations ----------
+// ---------- Analysis sections: roast, picks, profile, insights ----------
 
 export const roast = z.object({
   readerSummary: text('A hilariously accurate 2 to 3 sentence roast of your reading personality. Playfully sarcastic but insightful.'),
@@ -37,13 +37,10 @@ export const recommendation = z.object({
   themes: list(z.string().min(1), '2 to 6 themes, each 1 to 3 words.'),
 });
 
-export const quickAnalysis = z.object({
-  roast,
+export const picks = z.object({
   recommendations: z.array(recommendation).min(1).describe('Book recommendations, none of which appear in the library.'),
   genreExpansion: text('2 to 3 sentences about new genres you should explore.'),
 });
-
-// ---------- Deep analysis: profile and insights ----------
 
 const trait = z.object({
   level,
@@ -96,7 +93,8 @@ export const insights = z.object({
   growthAreas: text('2 to 3 sentences about genres or authors that could expand your horizons.'),
 });
 
-export const deepAnalysis = z.object({ profile, insights });
+/** The schema Gemini fills for each analysis section. */
+export const SECTION_SCHEMAS = { roast, picks, profile, insights } as const;
 
 // ---------- Year summary ----------
 
@@ -154,19 +152,30 @@ export type Level = z.infer<typeof level>;
 export type Confidence = z.infer<typeof confidence>;
 export type RoastAnalysis = z.infer<typeof roast>;
 export type BookRecommendation = z.infer<typeof storedRecommendation>;
-export type QuickAnalysis = z.infer<typeof quickAnalysis>;
-/** Quick analysis after grounding: picks may carry a cover. */
-export type GroundedQuickAnalysis = Omit<QuickAnalysis, 'recommendations'> & { recommendations: BookRecommendation[] };
+export type PicksAnalysis = z.infer<typeof picks>;
 export type ProfileAnalysis = z.infer<typeof profile>;
 export type InsightsAnalysis = z.infer<typeof insights>;
-export type DeepAnalysis = z.infer<typeof deepAnalysis>;
 export type YearSummaryData = z.infer<typeof yearSummary>;
 export type YearSummaryTheme = YearSummaryData['keyThemes'][number];
 export type PromptRecommendations = z.infer<typeof promptRecommendations>;
 export type RecommendationsAnalysis = NonNullable<z.infer<typeof fullAnalysis>['recommendations']>;
 export type FullAnalysis = z.infer<typeof fullAnalysis>;
 
-export type AnalysisSection = 'quick' | 'deep';
+/** One request and one page each. */
+export const ANALYSIS_SECTIONS = ['roast', 'picks', 'profile', 'insights'] as const;
+export type AnalysisSection = typeof ANALYSIS_SECTIONS[number];
+
+export function isAnalysisSection(value: unknown): value is AnalysisSection {
+  return typeof value === 'string' && (ANALYSIS_SECTIONS as readonly string[]).includes(value);
+}
+
+/** What each section returns once the route is done with it. */
+export interface SectionData {
+  roast: RoastAnalysis;
+  picks: RecommendationsAnalysis;
+  profile: ProfileAnalysis;
+  insights: InsightsAnalysis;
+}
 
 /** Returned by routes when the library was trimmed to fit the caps. */
 export interface LibraryMeta {
@@ -178,8 +187,7 @@ export interface LibraryMeta {
 }
 
 export type AnalyzeResponse =
-  | { success: true; section: 'quick'; data: GroundedQuickAnalysis; meta: LibraryMeta }
-  | { success: true; section: 'deep'; data: DeepAnalysis; meta: LibraryMeta }
+  | { [S in AnalysisSection]: { success: true; section: S; data: SectionData[S]; meta: LibraryMeta } }[AnalysisSection]
   | { success: false; error: string };
 
 export type RecommendResponse =

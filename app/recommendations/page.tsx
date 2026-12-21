@@ -6,7 +6,7 @@ import { RefreshCw } from 'lucide-react';
 import { track } from '@vercel/analytics';
 import { useCooldown } from '@/lib/use-cooldown';
 import { useDismissed, useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
-import { dismissedForRequest, withoutDismissed } from '@/lib/storage';
+import { excludeForRequest, withoutDismissed } from '@/lib/storage';
 import { useAnalysisState, retrySection, startAnalysis } from '@/lib/background-analysis';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
@@ -16,6 +16,7 @@ import { PickDeck, PickSkeletons } from '@/components/recommendations/pick-deck'
 import { Button } from '@/components/ui/button';
 import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
+import { RewriteControls } from '@/components/analysis/rewrite-controls';
 
 const COOLDOWN_SECONDS = 30;
 
@@ -30,6 +31,8 @@ export default function RecommendationsPage() {
   const [moodPicks, setMoodPicks] = useState<BookRecommendation[] | null>(null);
   const [currentPrompt, setCurrentPrompt] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // Every mood pick shown on this visit, so asking again gives new books.
+  const [shownMood, setShownMood] = useState<{ title: string; author: string }[]>([]);
 
   const cooldown = useCooldown(COOLDOWN_SECONDS);
 
@@ -50,9 +53,13 @@ export default function RecommendationsPage() {
       const data = await postJson<Extract<RecommendResponse, { success: true }>>('/api/recommend', {
         books: toPromptBooks(books),
         prompt,
-        exclude: dismissedForRequest(),
+        exclude: excludeForRequest([
+          ...shownMood,
+          ...(analysis?.recommendations?.recommendations ?? []),
+        ]),
       });
       setMoodPicks(data.recommendations);
+      setShownMood(prev => [...data.recommendations.map(({ title, author }) => ({ title, author })), ...prev]);
       track('recommendation_requested', { promptLength: prompt.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate recommendations');
@@ -72,7 +79,7 @@ export default function RecommendationsPage() {
 
   const picked = withoutDismissed(analysis?.recommendations?.recommendations ?? [], dismissed);
   const hasPicks = !!analysis?.recommendations;
-  const quick = state.quick;
+  const picksState = state.picks;
   const mood = moodPicks ? withoutDismissed(moodPicks, dismissed) : null;
 
   return (
@@ -87,26 +94,31 @@ export default function RecommendationsPage() {
 
       <section aria-labelledby="picked-heading">
         <h2 id="picked-heading" className="mb-5 text-[28px] font-extrabold sm:text-[32px]">Picked for you</h2>
-        {hasPicks ? (
-          <PickDeck picks={picked} emptyText="You've seen all of these. Try a mood below." />
-        ) : quick.status === 'error' ? (
-          <Tile role="alert">
-            <p className="font-semibold text-destructive">{quick.error}</p>
-            <Button variant="outline" className="mt-3" onClick={() => retrySection('quick', books)}>
-              <RefreshCw className="size-4" aria-hidden="true" />
-              Try again
-            </Button>
-          </Tile>
-        ) : quick.status === 'running' ? (
+        {picksState.status === 'running' ? (
           <div aria-busy="true">
             <p className="mb-4 text-lg font-semibold" role="status">Your picks are on the way.</p>
             <PickSkeletons />
           </div>
         ) : (
-          <Tile tone="sun">
-            <p className="text-lg">Your picks come with your roast.</p>
-            <Button className="mt-4" onClick={() => startAnalysis(books)}>Get my picks</Button>
-          </Tile>
+          <>
+            {picksState.status === 'error' && (
+              <Tile role="alert" className="mb-6">
+                <p className="font-semibold text-destructive">{picksState.error}</p>
+                <Button variant="outline" className="mt-3" onClick={() => retrySection('picks', books)}>
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  Try again
+                </Button>
+              </Tile>
+            )}
+            {hasPicks ? (
+              <PickDeck picks={picked} emptyText="You've seen all of these. Ask for new picks below." />
+            ) : picksState.status !== 'error' && (
+              <Tile tone="sun">
+                <p className="text-lg">Your picks aren&apos;t ready yet.</p>
+                <Button className="mt-4" onClick={() => startAnalysis(books)}>Get my picks</Button>
+              </Tile>
+            )}
+          </>
         )}
 
         {analysis?.recommendations?.genreExpansion && (
@@ -114,6 +126,10 @@ export default function RecommendationsPage() {
             <p className="eyebrow text-ink-muted">Try a new shelf</p>
             <p className="mt-2 text-[16px] leading-relaxed">{analysis.recommendations.genreExpansion}</p>
           </Tile>
+        )}
+
+        {hasPicks && picksState.status !== 'running' && (
+          <RewriteControls section="picks" books={books} label="New picks" className="mt-6" />
         )}
       </section>
 

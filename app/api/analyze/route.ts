@@ -1,12 +1,15 @@
-// AI analysis. One section per request: 'quick' (roast and recommendations)
-// or 'deep' (profile and insights). The browser runs both in parallel.
+// AI analysis. One section per request: roast, picks, profile or insights.
+// The browser sends all four in parallel as soon as books are uploaded, and
+// each page can ask for its own section again. A request with a `rewrite`
+// field carries the last version and an optional note (see lib/ai/rewrite.ts).
 
 import { NextResponse } from 'next/server';
 import { generateJson } from '@/lib/ai/gemini';
 import { capLibrary, validateBooks } from '@/lib/ai/library';
 import { groundRecommendations } from '@/lib/ai/grounding';
-import { buildQuickPrompt, buildDeepPrompt } from '@/lib/ai/prompts';
-import { quickAnalysis, deepAnalysis, type AnalyzeResponse } from '@/lib/ai/schemas';
+import { buildRoastPrompt, buildPicksPrompt, buildProfilePrompt, buildInsightsPrompt } from '@/lib/ai/prompts';
+import { planRewrite } from '@/lib/ai/rewrite';
+import { roast, picks, profile, insights, isAnalysisSection, type AnalyzeResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
 import { readJsonBody, readBookArray } from '@/lib/ai/request';
 import { readExclude } from '@/lib/ai/exclude';
@@ -18,7 +21,7 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
   try {
     const body = await readJsonBody(request);
     const section = body.section;
-    if (section !== 'quick' && section !== 'deep') {
+    if (!isAnalysisSection(section)) {
       throw new AiError('bad_request', 'Unknown analysis section.');
     }
     const raw = readBookArray(body);
@@ -26,21 +29,34 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
     if (meta.readUsed === 0) {
       throw new AiError('bad_request', 'No read books were found to analyze.');
     }
+    const rewrite = planRewrite(section, body.rewrite, books);
 
-    if (section === 'quick') {
-      const exclude = readExclude(body.exclude);
-      const { system, user } = buildQuickPrompt(books, exclude);
-      const data = await generateJson({ feature: 'quick', system, user, schema: quickAnalysis });
-      const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw), {
-        exclude,
-        want: MAX_GROUNDED_PICKS,
-      });
-      return NextResponse.json({ success: true, section, data: { ...data, recommendations }, meta });
+    switch (section) {
+      case 'roast': {
+        const data = await generateJson({ feature: section, ...buildRoastPrompt(books, rewrite), schema: roast });
+        return NextResponse.json({ success: true, section, data, meta });
+      }
+      case 'picks': {
+        // The browser adds the last picks to the exclude list on a rewrite.
+        const exclude = readExclude(body.exclude);
+        const data = await generateJson({ feature: section, ...buildPicksPrompt(books, exclude, rewrite), schema: picks });
+        const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw), {
+          exclude,
+          want: MAX_GROUNDED_PICKS,
+        });
+        // Every pick was already read, shown or made up. Keep the last list rather than save an empty one.
+        if (recommendations.length === 0) throw new AiError('invalid_output');
+        return NextResponse.json({ success: true, section, data: { ...data, recommendations }, meta });
+      }
+      case 'profile': {
+        const data = await generateJson({ feature: section, ...buildProfilePrompt(books, rewrite), schema: profile });
+        return NextResponse.json({ success: true, section, data, meta });
+      }
+      case 'insights': {
+        const data = await generateJson({ feature: section, ...buildInsightsPrompt(books, rewrite), schema: insights });
+        return NextResponse.json({ success: true, section, data, meta });
+      }
     }
-
-    const { system, user } = buildDeepPrompt(books);
-    const data = await generateJson({ feature: 'deep', system, user, schema: deepAnalysis });
-    return NextResponse.json({ success: true, section, data, meta });
   } catch (error) {
     const { status, message } = toErrorResponse(error, 'analyze');
     return NextResponse.json({ success: false, error: message }, { status });

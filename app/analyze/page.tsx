@@ -4,10 +4,10 @@ import { Suspense, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
-import { useCooldown } from '@/lib/use-cooldown';
 import { useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
 import { setRoastSeen } from '@/lib/storage';
 import { useAnalysisState, startAnalysis, retrySection, type SectionState } from '@/lib/background-analysis';
+import type { Book } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tile } from '@/components/ui/tile';
@@ -16,10 +16,9 @@ import { RoastCard } from '@/components/analysis/roast-card';
 import { ProfileCard } from '@/components/analysis/profile-card';
 import { InsightCard } from '@/components/analysis/insight-card';
 import { ShareButton } from '@/components/analysis/share-card';
-import { CooldownNote, cooldownLabel } from '@/components/recommendations/cooldown-note';
+import { RewriteControls } from '@/components/analysis/rewrite-controls';
 
-const COOLDOWN_SECONDS = 30;
-
+// Each tab is its own analysis section, so it can be written again on its own.
 const TABS = [
   { id: 'roast', label: 'Roast', writing: 'Writing your roast...' },
   { id: 'profile', label: 'Reader profile', writing: 'Writing your reader profile...' },
@@ -33,6 +32,8 @@ function isTab(value: string | null): value is TabId {
 }
 
 interface SectionTabProps {
+  section: TabId;
+  books: Book[];
   state: SectionState;
   hasContent: boolean;
   writing: string;
@@ -41,7 +42,7 @@ interface SectionTabProps {
   children: ReactNode;
 }
 
-function SectionTab({ state, hasContent, writing, onGenerate, onRetry, children }: SectionTabProps) {
+function SectionTab({ section, books, state, hasContent, writing, onGenerate, onRetry, children }: SectionTabProps) {
   if (state.status === 'running') {
     return (
       <div aria-busy="true">
@@ -68,7 +69,12 @@ function SectionTab({ state, hasContent, writing, onGenerate, onRetry, children 
           </Button>
         </Tile>
       )}
-      {hasContent ? children : state.status !== 'error' && (
+      {hasContent ? (
+        <>
+          {children}
+          <RewriteControls section={section} books={books} />
+        </>
+      ) : state.status !== 'error' && (
         <Tile tone="sun" className="text-center">
           <p className="text-lg">Nothing here yet.</p>
           <Button size="lg" className="mt-4" onClick={onGenerate}>Write it now</Button>
@@ -88,11 +94,8 @@ function AboutYou() {
   const tabParam = searchParams.get('tab');
   const activeTab: TabId = isTab(tabParam) ? tabParam : 'roast';
 
-  const cooldown = useCooldown(COOLDOWN_SECONDS);
-  const cooldownRemaining = cooldown.remaining;
-
   // Opening About you clears the "Roast ready" badge.
-  const roastReady = !!analysis?.roast && state.quick.status !== 'running';
+  const roastReady = !!analysis?.roast && state.roast.status !== 'running';
   useEffect(() => {
     if (roastReady) setRoastSeen(true);
   }, [roastReady]);
@@ -105,17 +108,8 @@ function AboutYou() {
   if (!isClient || books.length === 0) return <AboutYouSkeleton />;
 
   const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
-  const hasQuick = !!analysis?.roast;
-  const hasDeep = !!(analysis?.profile && analysis?.insights);
-  const anyRunning = state.quick.status === 'running' || state.deep.status === 'running';
   const tab = TABS.find(t => t.id === activeTab)!;
-
   const generate = () => startAnalysis(books);
-  const regenerate = () => {
-    if (cooldownRemaining > 0) return;
-    cooldown.start();
-    startAnalysis(books, { force: true });
-  };
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
@@ -157,11 +151,13 @@ function AboutYou() {
 
       {activeTab === 'roast' && (
         <SectionTab
-          state={state.quick}
-          hasContent={hasQuick}
+          section="roast"
+          books={books}
+          state={state.roast}
+          hasContent={!!analysis?.roast}
           writing={tab.writing}
           onGenerate={generate}
-          onRetry={() => retrySection('quick', books)}
+          onRetry={() => retrySection('roast', books)}
         >
           {analysis?.roast && <RoastCard roast={analysis.roast} readCount={readCount} />}
         </SectionTab>
@@ -169,11 +165,13 @@ function AboutYou() {
 
       {activeTab === 'profile' && (
         <SectionTab
-          state={state.deep}
-          hasContent={hasDeep}
+          section="profile"
+          books={books}
+          state={state.profile}
+          hasContent={!!analysis?.profile}
           writing={tab.writing}
           onGenerate={generate}
-          onRetry={() => retrySection('deep', books)}
+          onRetry={() => retrySection('profile', books)}
         >
           {analysis?.profile && <ProfileCard profile={analysis.profile} archetype={analysis.insights?.readerArchetype} />}
         </SectionTab>
@@ -181,24 +179,16 @@ function AboutYou() {
 
       {activeTab === 'insights' && (
         <SectionTab
-          state={state.deep}
-          hasContent={hasDeep}
+          section="insights"
+          books={books}
+          state={state.insights}
+          hasContent={!!analysis?.insights}
           writing={tab.writing}
           onGenerate={generate}
-          onRetry={() => retrySection('deep', books)}
+          onRetry={() => retrySection('insights', books)}
         >
           {analysis?.insights && <InsightCard insights={analysis.insights} />}
         </SectionTab>
-      )}
-
-      {hasQuick && hasDeep && !anyRunning && (
-        <div className="mt-12 flex flex-col items-center">
-          <Button variant="outline" onClick={regenerate} disabled={cooldownRemaining > 0}>
-            <RefreshCw className="size-4" aria-hidden="true" />
-            {cooldownLabel(cooldownRemaining, 'Write it all again')}
-          </Button>
-          <CooldownNote remaining={cooldownRemaining} />
-        </div>
       )}
     </div>
   );

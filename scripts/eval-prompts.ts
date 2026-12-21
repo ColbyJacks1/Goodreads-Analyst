@@ -1,14 +1,19 @@
 // Runs the real AI features on a library and saves what comes back, for
 // prompt tuning. Uses the same code the API routes use.
 //
-//   npm run eval -- --feature deep --library mine
+//   npm run eval -- --feature profile --library mine
+//   npm run eval -- --feature roast --rewrite --note "you leaned on the same books"
 //
 // Flags:
-//   --feature quick|deep|recommend|year|all   (default quick)
+//   --feature roast|picks|profile|insights|recommend|year|all   (default roast)
 //   --library demo|fixture|mine|all           (default mine)
 //   --request "..."                           for recommend (default "Something funny")
 //   --year 2024                               for year (default: latest year with books)
 //   --label "short note"                      added to the run folder name
+//   --rewrite                                 for roast, picks, profile and insights: run the
+//                                             section, then rewrite it with that first answer
+//                                             as history, the way "Try again" does
+//   --note "..."                              feedback sent with the rewrite
 //
 // Needs GOOGLE_GEMINI_API_KEY in .env.local (a dev project key), or AI_MOCK=1.
 // Results go to evals/runs/<date-time>-<label>/, which is git-ignored.
@@ -18,15 +23,23 @@ import path from 'node:path';
 import { parseGoodreadsCsvString } from '../lib/csv-parser';
 import { DEMO_BOOKS } from '../lib/demo-data';
 import { toPromptBooks, capLibrary, validateBooks, yearBooks } from '../lib/ai/library';
-import { buildQuickPrompt, buildDeepPrompt, buildRecommendPrompt, buildYearPrompt, type Prompt } from '../lib/ai/prompts';
+import {
+  buildRoastPrompt, buildPicksPrompt, buildProfilePrompt, buildInsightsPrompt, buildRecommendPrompt, buildYearPrompt,
+  type Prompt,
+} from '../lib/ai/prompts';
+import { planRewrite, type RewritePlan } from '../lib/ai/rewrite';
+import type { ExcludedBook } from '../lib/ai/exclude';
 import { generateJson, modelList, type Feature } from '../lib/ai/gemini';
 import { groundRecommendations } from '../lib/ai/grounding';
-import { quickAnalysis, deepAnalysis, promptRecommendations, yearSummary } from '../lib/ai/schemas';
+import {
+  roast, picks, profile, insights, promptRecommendations, yearSummary, type AnalysisSection,
+} from '../lib/ai/schemas';
+import type { PromptBook } from '../lib/ai/library';
 import { readYear } from '../lib/dates';
 import type { Book } from '../lib/types';
 
 const ROOT = path.resolve(__dirname, '..');
-const FEATURES: Feature[] = ['quick', 'deep', 'recommend', 'year'];
+const FEATURES: Feature[] = ['roast', 'picks', 'profile', 'insights', 'recommend', 'year'];
 const LIBRARIES = ['demo', 'fixture', 'mine'] as const;
 type Library = typeof LIBRARIES[number];
 
@@ -68,6 +81,47 @@ async function withLogs<T>(fn: () => Promise<T>): Promise<{ result: T; logs: unk
   }
 }
 
+/** Run one analysis section the way the route does. */
+async function sectionOnce(section: AnalysisSection, books: PromptBook[], raw: PromptBook[], rewrite: RewritePlan | null, exclude: ExcludedBook[]) {
+  switch (section) {
+    case 'roast': {
+      const prompt = buildRoastPrompt(books, rewrite);
+      return { prompt, output: await generateJson({ feature: section, ...prompt, schema: roast }) as unknown };
+    }
+    case 'picks': {
+      const prompt = buildPicksPrompt(books, exclude, rewrite);
+      const data = await generateJson({ feature: section, ...prompt, schema: picks });
+      const shown = await groundRecommendations(data.recommendations, validateBooks(raw), { exclude });
+      return { prompt, output: { ...data, modelPicks: data.recommendations.map(r => `${r.title} by ${r.author}`), recommendations: shown } as unknown };
+    }
+    case 'profile': {
+      const prompt = buildProfilePrompt(books, rewrite);
+      return { prompt, output: await generateJson({ feature: section, ...prompt, schema: profile }) as unknown };
+    }
+    case 'insights': {
+      const prompt = buildInsightsPrompt(books, rewrite);
+      return { prompt, output: await generateJson({ feature: section, ...prompt, schema: insights }) as unknown };
+    }
+  }
+}
+
+/** A section, and with --rewrite a second pass that gets the first as history. */
+async function runSection(section: AnalysisSection, books: PromptBook[], raw: PromptBook[], meta: unknown) {
+  const started = Date.now();
+  const { result, logs } = await withLogs(async () => {
+    const first = await sectionOnce(section, books, raw, null, []);
+    if (!process.argv.includes('--rewrite')) return { first, second: null };
+    const plan = planRewrite(section, { previous: first.output, note: flag('note') }, books)!;
+    const lastPicks = section === 'picks'
+      ? ((first.output as { recommendations: ExcludedBook[] }).recommendations).map(({ title, author }) => ({ title, author }))
+      : [];
+    const second = await sectionOnce(section, books, raw, plan, lastPicks);
+    return { first, rewritePlan: plan, second };
+  });
+  const prompt = (result.second ?? result.first).prompt;
+  return { prompt, meta, ms: Date.now() - started, logs, output: result };
+}
+
 async function runFeature(feature: Feature, books: Book[]) {
   const raw = toPromptBooks(books);
   const { books: capped, meta } = capLibrary(raw);
@@ -75,19 +129,11 @@ async function runFeature(feature: Feature, books: Book[]) {
   let run: () => Promise<unknown>;
 
   switch (feature) {
-    case 'quick': {
-      prompt = buildQuickPrompt(capped);
-      run = async () => {
-        const data = await generateJson({ feature, ...prompt, schema: quickAnalysis });
-        const shown = await groundRecommendations(data.recommendations, validateBooks(raw));
-        return { ...data, modelPicks: data.recommendations.map(r => `${r.title} by ${r.author}`), recommendations: shown };
-      };
-      break;
-    }
-    case 'deep':
-      prompt = buildDeepPrompt(capped);
-      run = () => generateJson({ feature, ...prompt, schema: deepAnalysis });
-      break;
+    case 'roast':
+    case 'picks':
+    case 'profile':
+    case 'insights':
+      return runSection(feature, capped, raw, meta);
     case 'recommend': {
       const request = flag('request') ?? 'Something funny';
       prompt = buildRecommendPrompt(capped, request);
@@ -115,7 +161,7 @@ async function runFeature(feature: Feature, books: Book[]) {
 }
 
 async function main() {
-  const features = pick(flag('feature'), FEATURES, 'quick');
+  const features = pick(flag('feature'), FEATURES, 'roast');
   const libraries = pick(flag('library'), LIBRARIES, 'mine');
   const mock = process.env.AI_MOCK === '1';
   if (!mock && !process.env.GOOGLE_GEMINI_API_KEY) {

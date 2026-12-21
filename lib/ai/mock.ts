@@ -1,6 +1,6 @@
 // Mock mode for local testing without a Gemini key.
 // AI_MOCK=1 (never in production) returns canned demo data after a short wait.
-// AI_MOCK_FAIL=quick|deep|recommend|year makes that feature fail with a rate-limit error.
+// AI_MOCK_FAIL=roast|picks|profile|insights|recommend|year (comma-separated) makes that feature fail with a rate-limit error.
 
 import { AiError } from './errors';
 import { DEMO_ANALYSIS, DEMO_YEAR_SUMMARY, DEMO_PROMPT_RECOMMENDATIONS } from '../demo-data';
@@ -47,14 +47,17 @@ export async function mockResponse(feature: Feature): Promise<unknown> {
   if (failing.includes(feature)) throw new AiError('rate_limited');
 
   switch (feature) {
-    case 'quick':
+    case 'roast':
+      return DEMO_ANALYSIS.roast;
+    case 'picks':
       return {
-        roast: DEMO_ANALYSIS.roast,
         recommendations: [...DEMO_ANALYSIS.recommendations!.recommendations, ...EXTRA_PICKS],
         genreExpansion: DEMO_ANALYSIS.recommendations!.genreExpansion,
       };
-    case 'deep':
-      return { profile: DEMO_ANALYSIS.profile, insights: DEMO_ANALYSIS.insights };
+    case 'profile':
+      return DEMO_ANALYSIS.profile;
+    case 'insights':
+      return DEMO_ANALYSIS.insights;
     case 'year':
       return DEMO_YEAR_SUMMARY;
     case 'recommend':

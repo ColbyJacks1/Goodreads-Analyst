@@ -7,7 +7,7 @@ import { AiError, type AiErrorKind } from './errors';
 import { isMockMode, mockResponse } from './mock';
 import { toWireSchema, stripMarkdown } from './wire';
 
-export type Feature = 'quick' | 'deep' | 'recommend' | 'year';
+export type Feature = 'roast' | 'picks' | 'profile' | 'insights' | 'recommend' | 'year';
 
 export const DEFAULT_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite'];
 

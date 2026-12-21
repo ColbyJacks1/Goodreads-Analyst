@@ -68,7 +68,7 @@ AI_MOCK=1 npm run dev
 To check the error screens, make one or more features fail with a rate-limit error:
 
 ```bash
-AI_MOCK=1 AI_MOCK_FAIL=quick,deep,recommend,year npm run dev
+AI_MOCK=1 AI_MOCK_FAIL=roast,picks,profile,insights,recommend,year npm run dev
 ```
 
 ### Choosing the Gemini model
