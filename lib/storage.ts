@@ -2,7 +2,7 @@
 
 import { Book, STORAGE_KEYS, type DismissedBook, type DismissReason } from './types';
 import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
-import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR_SUMMARY } from './demo-data';
+import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR, DEMO_YEAR_SUMMARY } from './demo-data';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
 // Analysis was stored as raw text under this key before the v2 shape.
@@ -309,7 +309,7 @@ export function loadDemoData(): void {
     localStorage.removeItem(STORAGE_KEYS.DISMISSED);
 
     // Load the pre-generated 2024 year summary, replacing any old ones
-    localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ 2024: DEMO_YEAR_SUMMARY }));
+    localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ [DEMO_YEAR]: DEMO_YEAR_SUMMARY }));
   } catch (error) {
     console.error('Failed to load demo data:', error);
   } finally {

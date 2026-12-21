@@ -4,7 +4,7 @@ import {
   saveBooks, slimBook, getBooks, MAX_STORED_REVIEW_CHARS, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
   clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe, getAnalysis, clearAnalysis, mergeAnalysis,
 } from '@/lib/storage';
-import { DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
+import { DEMO_YEAR, DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
 import { STORAGE_KEYS } from '@/lib/types';
 
 const summary = (headline: string) => ({ ...DEMO_YEAR_SUMMARY, headline });
@@ -30,11 +30,11 @@ describe('storage', () => {
     expect(getYearSummary(2024)?.headline).toBe('keep me');
   });
 
-  it('seeds the 2024 summary when loading demo data', () => {
+  it('seeds the demo year summary when loading demo data', () => {
     saveYearSummary(2019, summary('stale'));
     loadDemoData();
     expect(isDemoMode()).toBe(true);
-    expect(getYearSummaries()).toEqual({ 2024: DEMO_YEAR_SUMMARY });
+    expect(getYearSummaries()).toEqual({ [DEMO_YEAR]: DEMO_YEAR_SUMMARY });
   });
 
   it('clears year summaries in clearBooks and clearDemoData', () => {
