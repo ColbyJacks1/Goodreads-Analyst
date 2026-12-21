@@ -16,6 +16,10 @@ export interface Book {
   originalPublicationYear: number | null;
   dateRead: string | null;
   dateAdded: string | null;
+  /** When the user started the book. Readwise has it, Goodreads exports do not. */
+  dateStarted?: string | null;
+  /** Where the library came from. Unset for Goodreads CSV uploads. */
+  source?: 'readwise';
   bookshelves?: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
   /** The user's own shelves from the "Bookshelves" column, such as "favs" or "dnf". Read, to-read and currently-reading are left out. */
@@ -31,6 +35,28 @@ export interface Book {
   // Stored by older versions of the app. Not written any more, not read.
   coverUrl?: string | null;
   description?: string | null;
+}
+
+export type SessionDevice = 'phone' | 'tablet' | 'computer' | 'other';
+
+/** One reading session imported from Readwise Books, trimmed to what the stats use. */
+export interface ReadingSession {
+  /** Matches Book.bookId */
+  bookId: string;
+  /** ISO time the session started */
+  startedAt: string;
+  /** Time spent reading, pauses left out */
+  seconds: number;
+  /** YYYY-MM-DD in the reader's own time zone */
+  localDate: string;
+  /** 0 to 23, start hour in the reader's own time zone */
+  hour: number;
+  /** 0 (Sunday) to 6 (Saturday) */
+  weekday: number;
+  /** Position in the book from 0 to 1 */
+  pctStart: number | null;
+  pctEnd: number | null;
+  device: SessionDevice;
 }
 
 export interface BookStats {
