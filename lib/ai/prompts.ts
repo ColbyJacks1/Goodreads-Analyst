@@ -82,7 +82,7 @@ export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | nul
     '- Keep it about books and the patterns the books reveal: genre obsessions, rating patterns, TBR pile size, reading speed, predictable picks, books they gave up on, books they keep rereading, ratings that fight the Goodreads crowd, and what their own shelf names give away.',
     '- The roast should reference specific books, authors or patterns from their data.',
     '- Write 3 to 5 roast bullets and 2 to 4 predictions.',
-    ...habitsLine(habits, '- The READING HABITS block shows when, where and how fast they read. Use it for at most one roast bullet and one prediction, or to sharpen a joke about the books. The books stay the main target. Never mention the block itself.'),
+    ...habitsLine(habits, '- The READING HABITS block shows when, where and how fast they read. Use it in exactly one roast bullet and at most one prediction, nowhere else. readerSummary and habitsExposed stay about the books. Never mention the block itself.'),
     '',
     'Use READ, READING NOW and TO-READ books to understand their taste. Their favorites (5 stars, rereads, shelves like favs) and the books they gave up on say the most.',
   ].join('\n');
@@ -112,7 +112,7 @@ const PSYCHOLOGIST = [
 export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | null = null, habits: PromptHabits | null = null): Prompt {
   const task = [
     ...PSYCHOLOGIST,
-    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for age and life stage, family status, lifestyle and conscientiousness. Mention a habit where it truly helps, but base every conclusion on the books first. Never mention the block itself.'),
+    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for age and life stage, family status, lifestyle and conscientiousness. Use it only in ageLifeStage, familyStatus and the "Lifestyle & Interests" analysis section, nowhere else, and base every conclusion on the books first. Every evidence item must still name a book. Never mention the block itself.'),
     'Analyze the user\'s reading data to create a detailed personal profile with inferences about demographics, values and lifestyle, and to infer their Myers-Briggs type and Big Five personality traits.',
     '',
     'REQUIREMENTS:',
@@ -128,7 +128,7 @@ export function buildProfilePrompt(books: PromptBook[], rewrite: RewritePlan | n
 export function buildInsightsPrompt(books: PromptBook[], rewrite: RewritePlan | null = null, habits: PromptHabits | null = null): Prompt {
   const task = [
     ...PSYCHOLOGIST,
-    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for the reader archetype and hidden patterns. Mention a habit where it truly helps, but base every insight on the books first. Never mention the block itself.'),
+    ...habitsLine(habits, 'The READING HABITS block (when, on what device and how fast they read) is supporting evidence, mainly for the reader archetype and hidden patterns. Use it only in readerArchetype or hiddenPatterns, nowhere else, and base every insight on the books first. Never mention the block itself.'),
     'Provide deep psychological insights about the user\'s literary identity and inner life.',
     '',
     'REQUIREMENTS:',
@@ -178,7 +178,7 @@ export function buildYearPrompt(books: PromptBook[], year: number, habits: Promp
     '- Be warm but not saccharine: thoughtful reflection, not empty praise.',
     '- Give 3 to 4 key themes that truly stand out.',
     '- If they only read a few books, acknowledge this and still find meaning in the choices.',
-    ...habitsLine(habits, `- The READING HABITS IN ${year} block shows when, on what device and how fast they read that year. Weave in a habit where it adds to the picture of the year, for example in the overview, emotional journey or reader portrait. The books stay the focus. Never mention the block itself.`),
+    ...habitsLine(habits, `- The READING HABITS IN ${year} block shows when, on what device and how fast they read that year. Use it only in the overview or readerPortrait, nowhere else, where it adds to the picture of the year. The books stay the focus. Never mention the block itself.`),
   ].join('\n');
   return { system: SYSTEM_INSTRUCTION, user: join(yearBlock(books, year), habits ? habitsBlock(habits, year) : '', task) };
 }

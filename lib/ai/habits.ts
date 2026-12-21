@@ -101,12 +101,20 @@ export function habitsBlock(habits: PromptHabits, year?: number): string {
     year
       ? `READING HABITS IN ${year} (from your tracked reading sessions that year, computed exactly; a side note on how you read, not the main subject)`
       : 'READING HABITS (from your tracked reading sessions, computed exactly; a side note on how you read, not the main subject)',
+    'Each percentage belongs only to its own line. Never combine them, for example into a share of phone reading after 10pm.',
     `${plural(habits.sessions, 'reading session', 'reading sessions')}, about ${plural(habits.hours, 'hour', 'hours')} in all.`,
   ];
   if (habits.topTimeOfDay) {
     const part = TIME_OF_DAY.find(t => t.key === habits.topTimeOfDay)!;
-    const share = habits.topTimeShare != null ? ` (${habits.topTimeShare}% of reading time)` : '';
-    lines.push(`Your top time to read: ${part.label.toLowerCase()}, ${part.when}${share}.`);
+    const share = habits.topTimeShare;
+    if (share == null) {
+      lines.push(`Your top time to read: ${part.label.toLowerCase()}, ${part.when}.`);
+    } else if (share > 50) {
+      lines.push(`Your top time to read: ${part.label.toLowerCase()}, ${part.when} (${share}% of reading time).`);
+    } else {
+      // Under half is the biggest share, not most of it. Spell that out, or the model writes "mostly".
+      lines.push(`Your top time to read: ${part.label.toLowerCase()}, ${part.when}, with ${share}% of reading time. The other ${100 - share}% is spread over the rest of the day, so never say most of your reading happens then.`);
+    }
   }
   if (habits.topWeekday) lines.push(`Your biggest reading day is ${habits.topWeekday}.`);
   if (habits.longestStreakDays) lines.push(`Longest reading streak: ${habits.longestStreakDays} days in a row.`);

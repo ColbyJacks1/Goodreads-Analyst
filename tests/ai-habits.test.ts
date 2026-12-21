@@ -100,6 +100,7 @@ describe('habitsBlock', () => {
   it('writes one short line per habit', () => {
     expect(habitsBlock(HABITS)).toBe([
       'READING HABITS (from your tracked reading sessions, computed exactly; a side note on how you read, not the main subject)',
+      'Each percentage belongs only to its own line. Never combine them, for example into a share of phone reading after 10pm.',
       '3 reading sessions, about 2.5 hours in all.',
       'Your top time to read: late night, after 10pm (80% of reading time).',
       'Your biggest reading day is Monday.',
@@ -111,7 +112,16 @@ describe('habitsBlock', () => {
 
   it('leaves out what is not known', () => {
     const block = habitsBlock(readHabits({ sessions: 1, hours: 1 })!);
-    expect(block.split('\n')).toEqual([expect.stringContaining('READING HABITS'), '1 reading session, about 1 hour in all.']);
+    expect(block.split('\n')).toEqual([
+      expect.stringContaining('READING HABITS'), expect.stringContaining('Each percentage'), '1 reading session, about 1 hour in all.',
+    ]);
+  });
+
+  it('says when the top time of day is not most of the reading', () => {
+    expect(habitsBlock({ ...HABITS, topTimeShare: 41 })).toContain(
+      'Your top time to read: late night, after 10pm, with 41% of reading time. The other 59% is spread over the rest of the day, so never say most of your reading happens then.');
+    expect(habitsBlock({ ...HABITS, topTimeShare: 50 })).toContain('The other 50%');
+    expect(habitsBlock({ ...HABITS, topTimeShare: 51 })).toContain('after 10pm (51% of reading time).');
   });
 });
 
