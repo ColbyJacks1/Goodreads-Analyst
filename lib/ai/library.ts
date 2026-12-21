@@ -44,7 +44,7 @@ export function toPromptBooks(books: Book[]): PromptBook[] {
       dateRead: book.dateRead ?? null,
       dateAdded: book.dateAdded ?? null,
       genres: (book.genres ?? []).slice(0, MAX_GENRES_PER_BOOK),
-      review: book.myReview ? cut(book.myReview, MAX_REVIEW_CHARS) : null,
+      review: book.myReview ? cut(reviewText(book.myReview), MAX_REVIEW_CHARS) || null : null,
     });
   }
   return out;
@@ -70,7 +70,7 @@ const promptBookSchema = z.object({
       .slice(0, MAX_GENRES_PER_BOOK)),
   review: z.string().nullable().optional().catch(null).transform(v => {
     if (!v) return null;
-    const c = cut(clean(v), MAX_REVIEW_CHARS);
+    const c = cut(reviewText(v), MAX_REVIEW_CHARS);
     return c || null;
   }),
 });
@@ -81,6 +81,21 @@ export function clean(value: string): string {
     .replace(/[\u0000-\u001f\u007f|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&lt;': '<', '&gt;': '>', '&nbsp;': ' ' };
+
+/**
+ * Review text as plain words. Goodreads exports reviews with HTML line
+ * breaks (<br/>), which would waste the review budget.
+ */
+export function reviewText(value: string): string {
+  return clean(
+    value
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/?[a-z][^>]*>/gi, '')
+      .replace(/&(?:amp|quot|#39|apos|lt|gt|nbsp);/g, m => ENTITIES[m]),
+  );
 }
 
 /** Validate untrusted input. Entries that are not usable books are dropped. */

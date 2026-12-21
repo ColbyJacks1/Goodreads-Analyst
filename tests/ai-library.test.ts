@@ -193,3 +193,13 @@ describe('year books', () => {
     expect([...order].sort()).toEqual(order);
   });
 });
+
+describe('reviewText', () => {
+  it('turns Goodreads HTML into plain text', async () => {
+    const { reviewText, validateBooks } = await import('@/lib/ai/library');
+    expect(reviewText('Loved it.<br/><br/>Unique to book 5:<br />1. More <b>meta</b> &amp; more')).toBe('Loved it. Unique to book 5: 1. More meta & more');
+    const [book] = validateBooks([{ title: 'T', author: 'A', shelf: 'read', review: 'a<br/>b' }]);
+    expect(book.review).toBe('a b');
+  });
+});
+
