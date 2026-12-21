@@ -78,14 +78,13 @@ export function FileDropzone({ onFileSelect, disabled = false }: FileDropzonePro
   }, [onFileSelect]);
   
   return (
-    <div className="w-full">
+    <div className="h-full w-full">
       <label
         className={cn(
-          'relative flex flex-col items-center justify-center w-full h-64 border-2 border-dashed rounded-xl cursor-pointer transition-all duration-200',
-          isDragActive 
-            ? 'border-primary bg-primary/5 scale-[1.02]' 
-            : 'border-muted-foreground/25 hover:border-primary/50 hover:bg-muted/50',
-          disabled && 'opacity-50 cursor-not-allowed',
+          'relative flex h-full min-h-44 w-full cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed border-ink bg-white p-5 sm:min-h-56 sm:p-6 text-center text-ink shadow-[6px_6px_0_#1B1A1F] transition-[transform,background-color] duration-200 ease-out',
+          'focus-within:ring-[3px] focus-within:ring-coral',
+          isDragActive ? 'bg-sand' : 'hover:bg-sand',
+          disabled && 'cursor-not-allowed opacity-50',
           error && 'border-destructive'
         )}
         onDragEnter={handleDragEnter}
@@ -93,51 +92,35 @@ export function FileDropzone({ onFileSelect, disabled = false }: FileDropzonePro
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
-        <div className="flex flex-col items-center justify-center pt-5 pb-6 px-4 text-center">
-          <div className={cn(
-            'p-4 rounded-full mb-4 transition-colors',
-            isDragActive ? 'bg-primary/10' : 'bg-muted'
-          )}>
-            {isDragActive ? (
-              <FileText className="w-10 h-10 text-primary" />
-            ) : (
-              <Upload className="w-10 h-10 text-muted-foreground" />
-            )}
-          </div>
-          
-          <p className="mb-2 text-lg font-medium">
-            {isDragActive ? (
-              <span className="text-primary">Drop your file here</span>
-            ) : (
-              <span>Drag and drop your Goodreads export</span>
-            )}
-          </p>
-          
-          <p className="text-sm text-muted-foreground mb-4">
-            or click to browse
-          </p>
-          
-          <p className="text-xs text-muted-foreground">
-            CSV file up to 10MB
-          </p>
-        </div>
-        
+        <span className="mb-3 flex size-12 sm:mb-4 sm:size-14 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+          {isDragActive ? (
+            <FileText className="size-7" aria-hidden="true" />
+          ) : (
+            <Upload className="size-7" aria-hidden="true" />
+          )}
+        </span>
+        <span className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-[28px]">
+          {isDragActive ? 'Let go to upload' : 'Drop your Goodreads CSV'}
+        </span>
+        <span className="mt-2 text-[15px] text-ink-muted">
+          or click to pick it. It never leaves your browser.
+        </span>
+
         <input
           type="file"
-          className="hidden"
+          className="sr-only"
           accept=".csv"
           onChange={handleFileInput}
           disabled={disabled}
         />
       </label>
-      
+
       {error && (
-        <div className="flex items-center gap-2 mt-3 text-sm text-destructive">
-          <AlertCircle className="w-4 h-4" />
+        <div className="mt-3 flex items-center gap-2 text-sm font-medium text-destructive" role="alert">
+          <AlertCircle className="size-4" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
     </div>
   );
 }
-

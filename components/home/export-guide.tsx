@@ -43,15 +43,15 @@ export function ExportGuide({ variant = 'inline', onClose }: ExportGuideProps) {
 
   if (variant === 'modal') {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label="How to export from Goodreads">
         <Card className="w-full max-w-lg max-h-[90vh] overflow-auto">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-xl font-bold flex items-center gap-2">
-              <Download className="w-5 h-5 text-primary" />
+              <Download className="w-5 h-5" />
               How to Export from Goodreads
             </CardTitle>
             {onClose && (
-              <Button variant="ghost" size="icon" onClick={onClose}>
+              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
                 <X className="w-5 h-5" />
               </Button>
             )}
@@ -65,10 +65,10 @@ export function ExportGuide({ variant = 'inline', onClose }: ExportGuideProps) {
   }
 
   return (
-    <Card className="border-primary/20">
+    <Card>
       <CardHeader className="pb-3">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
-          <Download className="w-5 h-5 text-primary" />
+          <Download className="w-5 h-5" />
           How to Export from Goodreads
         </CardTitle>
       </CardHeader>
@@ -103,7 +103,7 @@ function ExportSteps({ steps }: { steps: { number: number; title: string; descri
       <Tabs defaultValue="desktop" className="w-full">
         <TabsList className="grid w-full grid-cols-3 mb-4">
           <TabsTrigger value="desktop" className="text-xs sm:text-sm">
-            <MonitorSmartphone className="w-4 h-4 mr-1 hidden sm:inline" />
+            <MonitorSmartphone className="w-4 h-4 mr-1 hidden sm:inline" aria-hidden="true" />
             Desktop
           </TabsTrigger>
           <TabsTrigger value="ios" className="text-xs sm:text-sm">
@@ -121,8 +121,8 @@ function ExportSteps({ steps }: { steps: { number: number; title: string; descri
         </TabsContent>
 
         <TabsContent value="ios">
-          <div className="mb-3 p-2 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800">
-            <p className="text-xs text-amber-800 dark:text-amber-200">
+          <div className="mb-3 rounded-2xl border-2 border-ink bg-sun p-3">
+            <p className="text-[13px] text-ink">
               <strong>Important:</strong> Use Safari (not the app) and stay logged in throughout
             </p>
           </div>
@@ -130,8 +130,8 @@ function ExportSteps({ steps }: { steps: { number: number; title: string; descri
         </TabsContent>
 
         <TabsContent value="android">
-          <div className="mb-3 p-2 bg-amber-50 dark:bg-amber-950/30 rounded-lg border border-amber-200 dark:border-amber-800">
-            <p className="text-xs text-amber-800 dark:text-amber-200">
+          <div className="mb-3 rounded-2xl border-2 border-ink bg-sun p-3">
+            <p className="text-[13px] text-ink">
               Tip: Use Chrome browser, not the Goodreads app
             </p>
           </div>
@@ -140,17 +140,12 @@ function ExportSteps({ steps }: { steps: { number: number; title: string; descri
       </Tabs>
       
       <div className="pt-4 border-t">
-        <a
-          href="https://www.goodreads.com/review/import"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full"
-        >
-          <Button className="w-full gap-2">
-            <ExternalLink className="w-4 h-4" />
-            Go to Goodreads Export Page
-          </Button>
-        </a>
+        <Button asChild className="w-full gap-2">
+          <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            Go to the Goodreads export page
+          </a>
+        </Button>
       </div>
     </div>
   );
@@ -161,18 +156,18 @@ function StepList({ steps }: { steps: { number: number; title: string; descripti
     <div className="space-y-3">
       {steps.map((step) => (
         <div key={step.number} className="flex gap-3">
-          <div className="flex-shrink-0 w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
-            <span className="text-xs font-bold text-primary">{step.number}</span>
+          <div className="flex-shrink-0 w-8 h-8 rounded-full border-2 border-ink bg-sun flex items-center justify-center">
+            <span className="text-xs font-bold text-ink">{step.number}</span>
           </div>
           <div className="flex-1 min-w-0">
             <p className="font-semibold text-sm text-foreground">{step.title}</p>
-            <p className="text-xs text-foreground/70">{step.description}</p>
+            <p className="text-[13px] text-ink-muted">{step.description}</p>
             {step.link && (
               <a
                 href={step.link}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
+                className="inline-flex items-center gap-1 text-[13px] font-semibold underline decoration-2 underline-offset-4 mt-1"
               >
                 Open Export Page
                 <ExternalLink className="w-3 h-3" />
@@ -185,17 +180,17 @@ function StepList({ steps }: { steps: { number: number; title: string; descripti
   );
 }
 
-export function ExportGuideButton() {
+export function ExportGuideButton({ label = 'Where do I get my CSV?' }: { label?: string }) {
   const [showGuide, setShowGuide] = useState(false);
 
   return (
     <>
       <button
         onClick={() => setShowGuide(true)}
-        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+        className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[15px] font-semibold text-ink underline decoration-2 underline-offset-4 hover:decoration-coral"
       >
-        <HelpCircle className="w-4 h-4" />
-        How to export from Goodreads
+        <HelpCircle className="w-4 h-4" aria-hidden="true" />
+        {label}
       </button>
       
       {showGuide && (
@@ -204,41 +199,3 @@ export function ExportGuideButton() {
     </>
   );
 }
-
-export function ExportGuideTooltip() {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  return (
-    <div className="relative inline-block">
-      <button
-        onClick={() => setShowTooltip(!showTooltip)}
-        className="p-1 rounded-full hover:bg-muted transition-colors"
-        title="How to export from Goodreads"
-      >
-        <HelpCircle className="w-5 h-5 text-muted-foreground hover:text-primary" />
-      </button>
-      
-      {showTooltip && (
-        <div className="absolute z-50 top-full right-0 mt-2 w-80">
-          <Card className="shadow-lg border-primary/20">
-            <CardContent className="p-4">
-              <div className="flex justify-between items-start mb-3">
-                <p className="font-semibold text-sm">Export from Goodreads</p>
-                <button onClick={() => setShowTooltip(false)} className="text-muted-foreground hover:text-foreground">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <ol className="text-sm space-y-2 text-foreground/80">
-                <li>1. Go to <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">goodreads.com/review/import</a></li>
-                <li>2. Click &quot;Export Library&quot;</li>
-                <li>3. Download the CSV file</li>
-                <li>4. Upload it here</li>
-              </ol>
-            </CardContent>
-          </Card>
-        </div>
-      )}
-    </div>
-  );
-}
-

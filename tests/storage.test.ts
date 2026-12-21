@@ -4,7 +4,7 @@ import {
   saveBooks, slimBook, getBooks, MAX_STORED_REVIEW_CHARS, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
   clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe, getAnalysis, clearAnalysis, mergeAnalysis,
 } from '@/lib/storage';
-import { DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
+import { DEMO_YEAR, DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
 import { STORAGE_KEYS } from '@/lib/types';
 
 const summary = (headline: string) => ({ ...DEMO_YEAR_SUMMARY, headline });
@@ -30,11 +30,11 @@ describe('storage', () => {
     expect(getYearSummary(2024)?.headline).toBe('keep me');
   });
 
-  it('seeds the 2024 summary when loading demo data', () => {
+  it('seeds the demo year summary when loading demo data', () => {
     saveYearSummary(2019, summary('stale'));
     loadDemoData();
     expect(isDemoMode()).toBe(true);
-    expect(getYearSummaries()).toEqual({ 2024: DEMO_YEAR_SUMMARY });
+    expect(getYearSummaries()).toEqual({ [DEMO_YEAR]: DEMO_YEAR_SUMMARY });
   });
 
   it('clears year summaries in clearBooks and clearDemoData', () => {
@@ -106,5 +106,34 @@ describe('storage', () => {
     expect(isDemoMode()).toBe(true);
     expect(getAnalysis()).not.toBeNull();
     vi.restoreAllMocks();
+  });
+});
+
+describe('dismissed picks', () => {
+  it('remembers, de-duplicates, filters and caps dismissed picks', async () => {
+    const storage = await import('@/lib/storage');
+    installMemoryStorage();
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.addDismissed({ title: 'circe', author: 'Madeline  Miller' }, 'not_for_me');
+    expect(storage.getDismissed()).toEqual([{ title: 'circe', author: 'Madeline  Miller', reason: 'not_for_me' }]);
+    const picks = [{ title: 'Circe', author: 'Madeline Miller' }, { title: 'Dune', author: 'Frank Herbert' }];
+    expect(storage.withoutDismissed(picks, storage.getDismissed()).map(p => p.title)).toEqual(['Dune']);
+    for (let i = 0; i < 250; i++) storage.addDismissed({ title: `Book ${i}`, author: 'A' }, 'not_for_me');
+    expect(storage.getDismissed()).toHaveLength(storage.MAX_DISMISSED);
+    expect(storage.dismissedForRequest()[0]).toEqual({ title: 'Book 50', author: 'A' });
+  });
+
+  it('is cleared with the library, the demo and a new upload', async () => {
+    const storage = await import('@/lib/storage');
+    installMemoryStorage();
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.clearBooks();
+    expect(storage.getDismissed()).toEqual([]);
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.saveBooks([]);
+    expect(storage.getDismissed()).toEqual([]);
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.clearDemoData();
+    expect(storage.getDismissed()).toEqual([]);
   });
 });

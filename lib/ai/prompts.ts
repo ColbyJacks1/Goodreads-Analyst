@@ -7,7 +7,8 @@
 // Text is joined from parts. Never use String.replace with user text here:
 // replacement patterns such as $& would corrupt the prompt.
 
-import { libraryBlock, yearBlock, type PromptBook } from './library';
+import { clean, libraryBlock, yearBlock, type PromptBook } from './library';
+import type { ExcludedBook } from './exclude';
 
 export interface Prompt {
   system: string;
@@ -33,11 +34,22 @@ const RECOMMENDATION_RULES = [
   '4. Recommend real, published books that are completely new to them. Prefer authors they have not read much.',
 ].join('\n');
 
+/** One line naming books the user already turned down. Empty when there are none. */
+export function excludeLine(exclude: ExcludedBook[] = []): string {
+  if (exclude.length === 0) return '';
+  const titles = exclude.map(b => (b.author ? `${clean(b.title)} by ${clean(b.author)}` : clean(b.title)));
+  return `Do not suggest any of these books: ${titles.join('; ')}.`;
+}
+
+function optional(line: string): string[] {
+  return line ? [line] : [];
+}
+
 function join(...parts: string[]): string {
   return parts.filter(Boolean).join('\n\n');
 }
 
-export function buildQuickPrompt(books: PromptBook[]): Prompt {
+export function buildQuickPrompt(books: PromptBook[], exclude: ExcludedBook[] = []): Prompt {
   const task = [
     'TASK: You are "The Literary Analyst," combining comedic roasting with expert book matching.',
     'Deliver a witty, affectionate roast of the user\'s reading habits AND personalized book recommendations.',
@@ -53,6 +65,7 @@ export function buildQuickPrompt(books: PromptBook[]): Prompt {
     'Use READ, READING NOW and TO-READ books to understand their taste. Their favorites (5 stars, rereads, shelves like favs) and the books they gave up on say the most.',
     '',
     RECOMMENDATION_RULES,
+    ...optional(excludeLine(exclude)),
     '',
     'Give exactly 8 book recommendations. Themes should be 1 to 3 words each, at most 6 per book.',
   ].join('\n');
@@ -80,7 +93,7 @@ export function buildDeepPrompt(books: PromptBook[]): Prompt {
   return { system: SYSTEM_INSTRUCTION, user: join(libraryBlock(books), task) };
 }
 
-export function buildRecommendPrompt(books: PromptBook[], request: string): Prompt {
+export function buildRecommendPrompt(books: PromptBook[], request: string, exclude: ExcludedBook[] = []): Prompt {
   const task = [
     'TASK: You are "The Literary Matchmaker," an expert at recommending books based on what someone has read AND what they are looking for right now.',
     'Recommend books that:',
@@ -92,6 +105,7 @@ export function buildRecommendPrompt(books: PromptBook[], request: string): Prom
     'For each book: whyThisBook says how it matches the request, connectionToReading ties it to specific books they have read, and whatToExpect describes the vibe and content.',
     '',
     RECOMMENDATION_RULES,
+    ...optional(excludeLine(exclude)),
     '',
     'Give exactly 8 book recommendations.',
   ].join('\n');

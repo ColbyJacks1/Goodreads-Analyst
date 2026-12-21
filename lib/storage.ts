@@ -1,8 +1,8 @@
 // localStorage helpers for persisting book data and analysis
 
-import { Book, STORAGE_KEYS } from './types';
+import { Book, STORAGE_KEYS, type DismissedBook, type DismissReason } from './types';
 import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
-import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR_SUMMARY } from './demo-data';
+import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR, DEMO_YEAR_SUMMARY } from './demo-data';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
 // Analysis was stored as raw text under this key before the v2 shape.
@@ -86,6 +86,8 @@ export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingA
       if (clearExistingAnalysis) {
         localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
         localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+        localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+        localStorage.removeItem(STORAGE_KEYS.DISMISSED);
       }
     }
     return { ok: true };
@@ -156,6 +158,8 @@ export function clearBooks(): void {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+    localStorage.removeItem(STORAGE_KEYS.DISMISSED);
   } catch (error) {
     console.error('Failed to clear books from localStorage:', error);
   } finally {
@@ -260,6 +264,7 @@ export function clearAnalysis(): void {
 
   try {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
   } catch (error) {
     console.error('Failed to clear analysis from localStorage:', error);
   } finally {
@@ -300,9 +305,11 @@ export function loadDemoData(): void {
 
     // Load pre-generated analysis
     localStorage.setItem(STORAGE_KEYS.ANALYSIS, JSON.stringify(DEMO_ANALYSIS));
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+    localStorage.removeItem(STORAGE_KEYS.DISMISSED);
 
     // Load the pre-generated 2024 year summary, replacing any old ones
-    localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ 2024: DEMO_YEAR_SUMMARY }));
+    localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ [DEMO_YEAR]: DEMO_YEAR_SUMMARY }));
   } catch (error) {
     console.error('Failed to load demo data:', error);
   } finally {
@@ -323,6 +330,8 @@ export function clearDemoData(): void {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+    localStorage.removeItem(STORAGE_KEYS.DISMISSED);
   } catch (error) {
     console.error('Failed to clear demo data:', error);
   } finally {
@@ -395,4 +404,97 @@ export function clearYearSummaries(): void {
   } finally {
     notify();
   }
+}
+
+// ============================================
+// "Roast ready" badge
+// ============================================
+
+/** True once the user opened About you after the current roast arrived. Cheap: used as a snapshot. */
+export function isRoastSeen(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return localStorage.getItem(STORAGE_KEYS.ROAST_SEEN) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setRoastSeen(seen: boolean): void {
+  if (!canUseStorage() || isRoastSeen() === seen) return;
+  try {
+    if (seen) localStorage.setItem(STORAGE_KEYS.ROAST_SEEN, 'true');
+    else localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+  } catch {
+    // ignore
+  } finally {
+    notify();
+  }
+}
+
+// ============================================
+// Dismissed picks ("Already read it", "Not for me")
+// ============================================
+
+export const MAX_DISMISSED = 200;
+
+/** Title and author in a form that matches across small spelling differences. */
+export function pickKey(book: { title: string; author: string }): string {
+  const plain = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return `${plain(book.title)}|${plain(book.author)}`;
+}
+
+export function readRawDismissed(): string | null {
+  if (!canUseStorage()) return null;
+  try {
+    return localStorage.getItem(STORAGE_KEYS.DISMISSED);
+  } catch {
+    return null;
+  }
+}
+
+/** Parse the stored list. Bad entries are skipped. */
+export function parseDismissed(stored: string | null): DismissedBook[] {
+  if (!stored) return [];
+  try {
+    const raw = JSON.parse(stored);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((d): d is DismissedBook =>
+      !!d && typeof d.title === 'string' && d.title.length > 0 && typeof d.author === 'string'
+      && (d.reason === 'read' || d.reason === 'not_for_me'),
+    ).slice(-MAX_DISMISSED);
+  } catch {
+    return [];
+  }
+}
+
+export function getDismissed(): DismissedBook[] {
+  return parseDismissed(readRawDismissed());
+}
+
+/** Remember a dismissed pick. Keeps the newest MAX_DISMISSED. */
+export function addDismissed(book: { title: string; author: string }, reason: DismissReason): void {
+  if (!canUseStorage()) return;
+  try {
+    const key = pickKey(book);
+    const list = getDismissed().filter(d => pickKey(d) !== key);
+    list.push({ title: book.title, author: book.author, reason });
+    localStorage.setItem(STORAGE_KEYS.DISMISSED, JSON.stringify(list.slice(-MAX_DISMISSED)));
+  } catch (error) {
+    console.error('Failed to save a dismissed pick:', error);
+  } finally {
+    notify();
+  }
+}
+
+/** Picks without the ones the user dismissed. */
+export function withoutDismissed<T extends { title: string; author: string }>(picks: T[], dismissed: DismissedBook[]): T[] {
+  if (dismissed.length === 0) return picks;
+  const keys = new Set(dismissed.map(pickKey));
+  return picks.filter(p => !keys.has(pickKey(p)));
+}
+
+/** What the AI routes accept as "exclude". */
+export function dismissedForRequest(): { title: string; author: string }[] {
+  return getDismissed().map(({ title, author }) => ({ title, author }));
 }

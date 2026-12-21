@@ -81,6 +81,24 @@ describe('groundRecommendations', () => {
     expect(result[0].coverUrl).toBe('https://covers/Book A');
   });
 
+  it('drops books the user dismissed, across editions', async () => {
+    const verify = async (list: Pick[]): Promise<Verified[]> => list.map(() => ({ status: 'found' }));
+    const picks = [pick('The Glass Orchard', 'Ruth Calder'), pick('Book A', 'A'), pick('The Remains of the Day: A Novel', 'Kazuo Ishiguro')];
+    expect((await groundRecommendations(picks, library, { verify })).map(r => r.title)).toHaveLength(3);
+    const result = await groundRecommendations(picks, library, {
+      verify,
+      exclude: [{ title: 'Glass Orchard (Signed Edition)', author: 'R. Calder' }, { title: 'Remains of the Day', author: 'K. Ishiguro' }],
+    });
+    expect(result.map(r => r.title)).toEqual(['Book A']);
+  });
+
+  it('keeps up to want picks', async () => {
+    const verify = async (list: Pick[]): Promise<Verified[]> => list.map(() => ({ status: 'found' }));
+    const picks = Array.from({ length: 10 }, (_, i) => pick(`Spare ${i}`, `Writer ${i}`));
+    const result = await groundRecommendations(picks, library, { verify, want: 8 });
+    expect(result).toHaveLength(8);
+  });
+
   it('puts unknown picks after found ones and returns fewer when few survive', async () => {
     const verify = async (list: Pick[]): Promise<Verified[]> =>
       list.map(p => (p.title === 'Book A' ? { status: 'unknown' } : { status: 'found' }));
