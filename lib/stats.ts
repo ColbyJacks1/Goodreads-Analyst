@@ -2,6 +2,7 @@
 
 import { Book, BookStats, YearStats } from './types';
 import { formatGenreName } from './genre-normalizer';
+import { readYear, readMonthKey, readMonthIndex, daysBetween } from './dates';
 
 /**
  * Calculate comprehensive statistics from book data
@@ -57,11 +58,9 @@ export function calculateStats(books: Book[]): BookStats {
   // Yearly reading distribution (from read books with dates)
   const yearlyCounts: Record<number, number> = {};
   for (const book of readBooks) {
-    if (book.dateRead) {
-      const year = new Date(book.dateRead).getFullYear();
-      if (!isNaN(year)) {
-        yearlyCounts[year] = (yearlyCounts[year] || 0) + 1;
-      }
+    const year = readYear(book.dateRead);
+    if (year !== null) {
+      yearlyCounts[year] = (yearlyCounts[year] || 0) + 1;
     }
   }
   const yearlyReading = Object.entries(yearlyCounts)
@@ -71,9 +70,8 @@ export function calculateStats(books: Book[]): BookStats {
   // Monthly reading distribution (last 12 months or all time)
   const monthlyCounts: Record<string, number> = {};
   for (const book of readBooks) {
-    if (book.dateRead) {
-      const date = new Date(book.dateRead);
-      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const monthKey = readMonthKey(book.dateRead);
+    if (monthKey) {
       monthlyCounts[monthKey] = (monthlyCounts[monthKey] || 0) + 1;
     }
   }
@@ -122,9 +120,9 @@ export function calculateStats(books: Book[]): BookStats {
   // Reading pace stats (days between dateAdded and dateRead)
   const booksWithPaceData = readBooks.filter(b => b.dateAdded && b.dateRead);
   const paceData = booksWithPaceData.map(b => {
-    const added = new Date(b.dateAdded!);
-    const read = new Date(b.dateRead!);
-    const days = Math.max(0, Math.round((read.getTime() - added.getTime()) / (1000 * 60 * 60 * 24)));
+    const diff = daysBetween(b.dateAdded, b.dateRead);
+    // Unparseable dates become -1 and are filtered out below
+    const days = diff === null ? -1 : Math.max(0, diff);
     return { book: b, days };
   }).filter(p => p.days >= 0 && p.days < 3650); // Filter out unreasonable values (>10 years)
   
@@ -181,9 +179,7 @@ export function calculateStats(books: Book[]): BookStats {
 export function calculateYearStats(books: Book[], year: number): YearStats {
   // Filter books read in the specified year
   const yearBooks = books.filter(book => {
-    if (!book.dateRead) return false;
-    const readYear = new Date(book.dateRead).getFullYear();
-    return readYear === year;
+    return readYear(book.dateRead) === year;
   });
   
   const booksWithRatings = yearBooks.filter(b => b.myRating && b.myRating > 0);
@@ -222,8 +218,8 @@ export function calculateYearStats(books: Book[], year: number): YearStats {
   const monthlyCounts: Record<string, number> = {};
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   for (const book of yearBooks) {
-    if (book.dateRead) {
-      const month = new Date(book.dateRead).getMonth();
+    const month = readMonthIndex(book.dateRead);
+    if (month !== null) {
       monthlyCounts[monthNames[month]] = (monthlyCounts[monthNames[month]] || 0) + 1;
     }
   }
@@ -262,11 +258,9 @@ export function getYearsWithData(books: Book[]): number[] {
   const years = new Set<number>();
   
   for (const book of books) {
-    if (book.dateRead) {
-      const year = new Date(book.dateRead).getFullYear();
-      if (!isNaN(year)) {
-        years.add(year);
-      }
+    const year = readYear(book.dateRead);
+    if (year !== null) {
+      years.add(year);
     }
   }
   

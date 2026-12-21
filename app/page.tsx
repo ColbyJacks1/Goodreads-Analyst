@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Sparkles, BarChart3, ArrowRight, PlayCircle, Brain, MessageSquare, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,52 +11,22 @@ import { ImportProgressDisplay } from '@/components/upload/import-progress';
 import { ExportGuideButton, ExportGuideTooltip } from '@/components/home/export-guide';
 import { EXAMPLE_PREVIEWS } from '@/lib/demo-data';
 import { parseGoodreadsCsv } from '@/lib/csv-parser';
-import { saveBooks, getBookCount, clearBooks, clearAnalysis, loadDemoData, isDemoMode, clearDemoData } from '@/lib/storage';
-import { startBackgroundAnalysis, resetAnalysisState } from '@/lib/background-analysis';
+import { saveBooks, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
+import { useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
+import { startAnalysis, resetAnalysisState } from '@/lib/background-analysis';
 import { track } from '@vercel/analytics';
-import { Book, ImportProgress } from '@/lib/types';
+import { ImportProgress } from '@/lib/types';
 
 export default function HomePage() {
   const router = useRouter();
-  const [existingBookCount, setExistingBookCount] = useState(0);
-  const [isDemo, setIsDemo] = useState(false);
+  const existingBookCount = useStoredBooks().length;
+  const isDemo = useIsDemoMode();
   const [progress, setProgress] = useState<ImportProgress>({
     stage: 'idle',
     current: 0,
     total: 0,
     message: '',
   });
-  
-  useEffect(() => {
-    setExistingBookCount(getBookCount());
-    setIsDemo(isDemoMode());
-  }, []);
-  
-  const enrichBooks = useCallback(async (
-    books: Book[], 
-    onProgress: (current: number, total: number) => void
-  ): Promise<Book[]> => {
-    // Apply local genre normalization to all books (instant)
-    const enrichedBooks = books.map(book => {
-      // Get the best ISBN available (prefer ISBN13)
-      const isbn = book.isbn13 || book.isbn;
-      
-      // Generate cover URL - Open Library covers work with ISBNs
-      let coverUrl: string | null = null;
-      if (isbn && isbn.length >= 10) {
-        coverUrl = `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg`;
-      }
-      
-      return {
-        ...book,
-        genres: [], // Will be fetched from Open Library on stats page
-        coverUrl,
-      };
-    });
-    
-    onProgress(books.length, books.length);
-    return enrichedBooks;
-  }, []);
   
   const handleFileSelect = useCallback(async (file: File) => {
     setProgress({
@@ -87,56 +57,36 @@ export default function HomePage() {
         message: `Found ${result.books.length} books`,
       });
       
-      // Small delay for UX
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      setProgress({
-        stage: 'enriching',
-        current: 0,
-        total: result.books.length,
-        message: 'Processing book data...',
-      });
-      
-      // Enrich books with genre normalization and cover URLs
-      const enrichedBooks = await enrichBooks(result.books, (current, total) => {
+      const saved = saveBooks(result.books);
+      if (!saved.ok) {
         setProgress({
-          stage: 'enriching',
-          current,
-          total,
-          message: `Processed ${current} of ${total} books...`,
+          stage: 'error',
+          current: 0,
+          total: 0,
+          message: saved.reason === 'quota'
+            ? 'Your library is too large to store in this browser.'
+            : 'Could not save your library in this browser.',
         });
-      });
-      
-      setProgress({
-        stage: 'enriching',
-        current: enrichedBooks.length,
-        total: enrichedBooks.length,
-        message: 'Almost done...',
-      });
-      
-      // Save books to localStorage
-      saveBooks(enrichedBooks);
-      setExistingBookCount(enrichedBooks.length);
-      
+        return;
+      }
+      const books = result.books;
+
       // Track CSV upload
-      const readCount = enrichedBooks.filter(b => b.exclusiveShelf === 'read').length;
-      track('csv_uploaded', { totalBooks: enrichedBooks.length, booksRead: readCount });
+      const readCount = books.filter(b => b.exclusiveShelf === 'read').length;
+      track('csv_uploaded', { totalBooks: books.length, booksRead: readCount });
       
       // Start AI analysis in the background immediately
-      startBackgroundAnalysis(enrichedBooks);
+      resetAnalysisState();
+      startAnalysis(books);
       
       setProgress({
         stage: 'complete',
-        current: enrichedBooks.length,
-        total: enrichedBooks.length,
+        current: books.length,
+        total: books.length,
         message: 'Import complete! AI analysis starting in background...',
       });
-      
-      // Navigate to stats page after a brief delay
-      setTimeout(() => {
-        router.push('/stats');
-      }, 1500);
-      
+      router.push('/stats');
+
     } catch (error) {
       console.error('Import error:', error);
       setProgress({
@@ -146,32 +96,31 @@ export default function HomePage() {
         message: error instanceof Error ? error.message : 'An error occurred during import',
       });
     }
-  }, [enrichBooks, router]);
+  }, [router]);
   
   const handleClearData = useCallback(() => {
+    if (!isDemo && !window.confirm('This removes your library and analysis from this browser. Continue?')) {
+      return;
+    }
     clearBooks();
     clearAnalysis();
     clearDemoData();
     resetAnalysisState();
-    setExistingBookCount(0);
-    setIsDemo(false);
     setProgress({
       stage: 'idle',
       current: 0,
       total: 0,
       message: '',
     });
-  }, []);
+  }, [isDemo]);
 
   const handleTryDemo = useCallback(() => {
     loadDemoData();
-    setExistingBookCount(28); // Demo has ~28 read books
-    setIsDemo(true);
     track('demo_started');
     router.push('/stats');
   }, [router]);
   
-  const isProcessing = progress.stage === 'parsing' || progress.stage === 'enriching';
+  const isProcessing = progress.stage === 'parsing';
   
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
@@ -236,7 +185,7 @@ export default function HomePage() {
                         <ArrowRight className="w-4 h-4 ml-2" />
                       </Button>
                       <Button variant="outline" onClick={handleClearData}>
-                        Upload New File
+                        Clear and upload new file
                       </Button>
                     </div>
                   </div>
@@ -379,8 +328,10 @@ export default function HomePage() {
         
         {/* Privacy Note */}
         <p className="text-center text-xs text-muted-foreground mt-8 max-w-lg mx-auto">
-          Your CSV stays in your browser. AI features send your book list (titles, ratings, dates) 
-          to generate insights — we don&apos;t store your library. Not affiliated with Goodreads or Amazon.
+          Your CSV stays in your browser. AI features send your titles, authors, ratings, dates and
+          review text (shortened) to Google Gemini to generate insights. Google may use data sent
+          through its free API to improve its products. We don&apos;t store your library.
+          Not affiliated with Goodreads or Amazon.
         </p>
       </div>
     </div>

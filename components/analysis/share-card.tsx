@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Share2, Copy, Check, X, BookOpen, Flame, Download, Image } from 'lucide-react';
+import { Share2, Copy, Check, X, BookOpen, Flame, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { FullAnalysis, Book } from '@/lib/types';
@@ -13,47 +13,17 @@ interface ShareCardProps {
   onClose: () => void;
 }
 
-function parseJsonFromRaw(raw: string) {
-  try {
-    let jsonStr = raw;
-    const jsonMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) jsonStr = jsonMatch[1];
-    const objectMatch = jsonStr.match(/\{[\s\S]*\}/);
-    if (objectMatch) jsonStr = objectMatch[0];
-    return JSON.parse(jsonStr);
-  } catch {
-    return null;
-  }
-}
-
 function extractHighlights(analysis: FullAnalysis, books: Book[]) {
   // Get reading stats
-  const booksRead = books.filter(b => b.exclusiveShelf === 'read').length;
-  const totalPages = books.reduce((sum, b) => sum + (b.pages || 0), 0);
+  const readBooks = books.filter(b => b.exclusiveShelf === 'read');
+  const booksRead = readBooks.length;
+  // Pages from read books only, to match the Stats page
+  const totalPages = readBooks.reduce((sum, b) => sum + (b.pages || 0), 0);
   
-  // Parse roast data
-  let roastBullets: string[] = [];
-  let summary = '';
-  
-  if (analysis.roast && 'raw' in analysis.roast) {
-    const parsed = parseJsonFromRaw(analysis.roast.raw);
-    if (parsed) {
-      roastBullets = Array.isArray(parsed.roastBullets) ? parsed.roastBullets.slice(0, 2) : [];
-      summary = parsed.readerSummary || '';
-    }
-  }
-  
-  // Parse insights for literary portrait and reader archetype
-  let literaryPortrait = '';
-  let readerArchetype = '';
-  
-  if (analysis.insights && 'raw' in analysis.insights) {
-    const parsed = parseJsonFromRaw(analysis.insights.raw);
-    if (parsed) {
-      literaryPortrait = parsed.literaryPortrait || '';
-      readerArchetype = parsed.readerArchetype || '';
-    }
-  }
+  const roastBullets = analysis.roast?.roastBullets.slice(0, 2) ?? [];
+  const summary = analysis.roast?.readerSummary ?? '';
+  const literaryPortrait = analysis.insights?.literaryPortrait ?? '';
+  const readerArchetype = analysis.insights?.readerArchetype ?? '';
   
   return {
     booksRead,
@@ -329,7 +299,7 @@ function ShareModal({ analysis, books, onClose }: ShareCardProps) {
               </>
             ) : (
               <>
-                <Image className="w-4 h-4" />
+                <ImageIcon className="w-4 h-4" aria-hidden="true" />
                 Share as Image
               </>
             )}

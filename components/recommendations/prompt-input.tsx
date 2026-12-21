@@ -5,6 +5,7 @@ import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { MAX_PROMPT_CHARS } from '@/lib/ai/limits';
 
 interface PromptInputProps {
   onSubmit: (prompt: string) => void;
@@ -46,16 +47,19 @@ export function PromptInput({ onSubmit, disabled = false, cooldownRemaining = 0 
       {/* Quick prompt chips */}
       <div className="flex flex-wrap gap-2">
         {QUICK_PROMPTS.map((quickPrompt) => (
-          <Badge
-            key={quickPrompt}
-            variant="outline"
-            className={cn(
-              'cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors px-3 py-1.5',
-              isDisabled && 'opacity-50 cursor-not-allowed'
-            )}
-            onClick={() => handleQuickPrompt(quickPrompt)}
-          >
-            {quickPrompt}
+          <Badge key={quickPrompt} variant="outline" asChild>
+            <button
+              type="button"
+              disabled={isDisabled}
+              onClick={() => handleQuickPrompt(quickPrompt)}
+              className={cn(
+                'cursor-pointer transition-colors px-3 py-1.5 outline-none',
+                'enabled:hover:bg-primary enabled:hover:text-primary-foreground',
+                'disabled:opacity-50 disabled:cursor-not-allowed'
+              )}
+            >
+              {quickPrompt}
+            </button>
           </Badge>
         ))}
       </div>
@@ -74,13 +78,18 @@ export function PromptInput({ onSubmit, disabled = false, cooldownRemaining = 0 
               isDisabled && 'opacity-50 cursor-not-allowed'
             )}
             rows={2}
+            maxLength={MAX_PROMPT_CHARS}
             disabled={isDisabled}
+            aria-describedby="prompt-counter"
           />
+          <p id="prompt-counter" className="text-xs text-muted-foreground text-right mt-1">
+            {prompt.length}/{MAX_PROMPT_CHARS}
+          </p>
         </div>
         <Button 
           type="submit" 
           disabled={!prompt.trim() || isDisabled}
-          className="h-auto"
+          className="h-auto self-start min-h-[3.25rem]"
         >
           {cooldownRemaining > 0 ? `${cooldownRemaining}s` : <Send className="w-4 h-4" />}
         </Button>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { HelpCircle, ExternalLink, Download, Upload, CheckCircle, X, Smartphone, Apple, MonitorSmartphone } from 'lucide-react';
+import { HelpCircle, ExternalLink, Download, X, Smartphone, Apple, MonitorSmartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -230,7 +230,7 @@ export function ExportGuideTooltip() {
               </div>
               <ol className="text-sm space-y-2 text-foreground/80">
                 <li>1. Go to <a href="https://www.goodreads.com/review/import" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">goodreads.com/review/import</a></li>
-                <li>2. Click "Export Library"</li>
+                <li>2. Click &quot;Export Library&quot;</li>
                 <li>3. Download the CSV file</li>
                 <li>4. Upload it here</li>
               </ol>

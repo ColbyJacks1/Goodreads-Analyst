@@ -2,6 +2,7 @@
 
 import Papa from 'papaparse';
 import { Book } from './types';
+import { toYmd } from './dates';
 
 // Goodreads CSV column names
 interface GoodreadsRow {
@@ -63,7 +64,7 @@ function parseDate(dateStr: string | undefined): string | null {
   try {
     const date = new Date(value);
     if (!isNaN(date.getTime())) {
-      return date.toISOString().split('T')[0];
+      return toYmd(date);
     }
   } catch {
     // Invalid date
@@ -177,19 +178,15 @@ function processRow(row: GoodreadsRow): Book | null {
     isbn13: cleanIsbn(row['ISBN13']),
     myRating: parseRating(row['My Rating']),
     averageRating: parseRating(row['Average Rating']),
-    publisher: cleanText(row['Publisher']),
     pages: parsePages(row['Number of Pages']),
     yearPublished: parseYear(row['Year Published']),
     originalPublicationYear: parseYear(row['Original Publication Year']),
     dateRead: parseDate(row['Date Read']),
     dateAdded: parseDate(row['Date Added']),
-    bookshelves: cleanText(row['Bookshelves']),
     exclusiveShelf: parseExclusiveShelf(row['Exclusive Shelf']),
     myReview: cleanText(row['My Review']),
-    // These will be filled in by enrichment
+    // Filled in later from Open Library
     genres: [],
-    coverUrl: null,
-    description: null,
   };
 }
 

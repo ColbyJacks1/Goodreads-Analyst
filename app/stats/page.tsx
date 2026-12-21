@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Users, Star, FileText, TrendingUp, Award, RefreshCw, Loader2, Calendar, Clock, History, Zap } from 'lucide-react';
 import { getBooks, saveBooks } from '@/lib/storage';
+import { useIsClient, useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
 import { calculateStats } from '@/lib/stats';
-import { Book, BookStats } from '@/lib/types';
-import { enrichBooksWithGenres, EnrichmentProgress } from '@/lib/genre-fetcher';
+import type { Book } from '@/lib/types';
+import { lookupBooks, countUnchecked, type LookupProgress } from '@/lib/open-library';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/stats/stat-card';
 import { GenreChart } from '@/components/stats/genre-chart';
@@ -19,94 +20,79 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 export default function StatsPage() {
   const router = useRouter();
-  const [books, setBooks] = useState<Book[]>([]);
-  const [stats, setStats] = useState<BookStats | null>(null);
-  const [loading, setLoading] = useState(true);
+  const isClient = useIsClient();
+  const books = useStoredBooks();
+  const isDemo = useIsDemoMode();
+  const stats = useMemo(() => (books.length > 0 ? calculateStats(books) : null), [books]);
+  const loading = !isClient;
   const [enriching, setEnriching] = useState(false);
-  const [enrichProgress, setEnrichProgress] = useState<EnrichmentProgress | null>(null);
+  const [enrichProgress, setEnrichProgress] = useState<LookupProgress | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  
-  useEffect(() => {
-    const storedBooks = getBooks();
-    if (storedBooks.length === 0) {
-      router.push('/');
-      return;
-    }
-    
-    setBooks(storedBooks);
-    setStats(calculateStats(storedBooks));
-    setLoading(false);
-    
-    // Auto-start genre fetching in background if needed
-    const booksNeedingGenres = storedBooks.filter(
-      b => b.exclusiveShelf === 'read' && b.genres.length === 0
-    );
-    
-    if (booksNeedingGenres.length > 0) {
-      // Start in background after a small delay
-      const controller = new AbortController();
-      abortControllerRef.current = controller;
-      
-      setTimeout(() => {
-        setEnriching(true);
-        enrichBooksWithGenres(
-          storedBooks,
-          (progress) => setEnrichProgress(progress),
-          controller.signal
-        ).then((enrichedBooks) => {
-          saveBooks(enrichedBooks, false, false);
-          setBooks(enrichedBooks);
-          setStats(calculateStats(enrichedBooks));
-        }).catch(() => {
-          // Ignore abort errors
-        }).finally(() => {
-          setEnriching(false);
-          setEnrichProgress(null);
-        });
-      }, 500);
-    }
-    
-    return () => {
-      abortControllerRef.current?.abort();
-    };
-  }, [router]);
-  
-  const handleEnrichGenres = useCallback(async () => {
-    if (enriching) {
-      // Cancel ongoing enrichment
-      abortControllerRef.current?.abort();
-      setEnriching(false);
-      setEnrichProgress(null);
-      return;
-    }
-    
+  const autoStartedRef = useRef(false);
+
+  // Look up covers and genres on Open Library. Saves after every request so
+  // progress survives leaving the page. Saving updates `books` through the
+  // storage hook.
+  const runLookup = useCallback((start: Book[]) => {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setEnriching(true);
-    abortControllerRef.current = new AbortController();
-    
-    try {
-      const enrichedBooks = await enrichBooksWithGenres(
-        books,
-        (progress) => setEnrichProgress(progress),
-        abortControllerRef.current.signal
-      );
-      
-      // Save and update state
-      saveBooks(enrichedBooks, false, false);
-      setBooks(enrichedBooks);
-      setStats(calculateStats(enrichedBooks));
-    } catch (error) {
-      console.error('Enrichment failed:', error);
-    } finally {
+    setEnrichProgress({ checked: 0, total: countUnchecked(start) });
+
+    lookupBooks(start, {
+      signal: controller.signal,
+      onBatch: (updated, progress) => {
+        if (controller.signal.aborted) return;
+        if (!saveBooks(updated, false, false).ok) {
+          controller.abort();
+          return;
+        }
+        setEnrichProgress(progress);
+      },
+    }).finally(() => {
+      if (abortControllerRef.current !== controller) return;
+      abortControllerRef.current = null;
       setEnriching(false);
       setEnrichProgress(null);
+    });
+  }, []);
+
+  // No library: go to the home page.
+  useEffect(() => {
+    if (isClient && books.length === 0) router.push('/');
+  }, [isClient, books.length, router]);
+
+  // Start the lookup in the background, once per visit, if some books were
+  // never checked. The sample data already has genres, so demo mode skips it.
+  useEffect(() => {
+    if (!isClient || isDemo || autoStartedRef.current) return;
+    if (countUnchecked(getBooks()) === 0) return;
+    autoStartedRef.current = true;
+    const timer = setTimeout(() => runLookup(getBooks()), 500);
+    return () => {
+      clearTimeout(timer);
+      autoStartedRef.current = false;
+    };
+  }, [isClient, isDemo, runLookup]);
+
+  // Stop the lookup when leaving the page.
+  useEffect(() => () => abortControllerRef.current?.abort(), []);
+
+  const handleLookup = useCallback(() => {
+    if (enriching) {
+      // Stop the lookup. What was found so far is already saved.
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      setEnriching(false);
+      setEnrichProgress(null);
+      return;
     }
-  }, [books, enriching]);
-  
-  // Count books needing genres (no longer requires ISBN - we can search by title/author)
-  const booksWithoutGenres = books.filter(
-    b => b.exclusiveShelf === 'read' && b.genres.length === 0
-  ).length;
-  
+    runLookup(books);
+  }, [books, enriching, runLookup]);
+
+  const uncheckedCount = isDemo ? 0 : countUnchecked(books);
+
   if (loading) {
     return (
       <div className="container mx-auto px-4 py-8 max-w-7xl">
@@ -175,7 +161,7 @@ export default function StatsPage() {
           <Tabs defaultValue="yearly">
             <TabsList className="mb-4">
               <TabsTrigger value="yearly">By Year</TabsTrigger>
-              <TabsTrigger value="monthly">Last 12 Months</TabsTrigger>
+              <TabsTrigger value="monthly">Recent months</TabsTrigger>
             </TabsList>
             <TabsContent value="yearly">
               <TimelineChart data={stats.yearlyReading} type="yearly" />
@@ -305,24 +291,24 @@ export default function StatsPage() {
                 <Award className="w-5 h-5 text-primary" />
                 Genre Distribution
               </CardTitle>
-              {booksWithoutGenres > 0 && (
+              {(uncheckedCount > 0 || enriching) && (
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={handleEnrichGenres}
-                  disabled={false}
+                  onClick={handleLookup}
+                  title={enriching ? 'Stop looking up' : undefined}
                 >
                   {enriching ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      {enrichProgress 
-                        ? `${enrichProgress.current}/${enrichProgress.total}` 
+                      {enrichProgress
+                        ? `${enrichProgress.checked}/${enrichProgress.total}`
                         : 'Starting...'}
                     </>
                   ) : (
                     <>
                       <RefreshCw className="w-4 h-4 mr-2" />
-                      Fetch Genres ({booksWithoutGenres})
+                      Look up genres and covers
                     </>
                   )}
                 </Button>
@@ -330,7 +316,7 @@ export default function StatsPage() {
             </div>
             {stats.topGenres.length === 0 && !enriching && (
               <p className="text-sm text-muted-foreground mt-1">
-                Click &quot;Fetch Genres&quot; to get genre data from Open Library
+                Click &quot;Look up genres and covers&quot; to get genre data from Open Library
               </p>
             )}
           </CardHeader>
@@ -338,7 +324,7 @@ export default function StatsPage() {
             <GenreChart data={stats.topGenres} />
             {enriching && enrichProgress && (
               <p className="text-xs text-muted-foreground text-center mt-2">
-                Found genres for {enrichProgress.booksEnriched} books so far...
+                Looking up covers and genres, {enrichProgress.checked.toLocaleString()} of {enrichProgress.total.toLocaleString()}
               </p>
             )}
           </CardContent>
@@ -369,7 +355,7 @@ export default function StatsPage() {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              {stats.topAuthors.slice(0, 10).map((author, index) => (
+              {stats.topAuthors.slice(0, 10).map((author) => (
                 <div 
                   key={author.author} 
                   className="p-3 bg-muted rounded-lg text-center"

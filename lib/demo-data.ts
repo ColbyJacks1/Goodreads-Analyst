@@ -1,7 +1,8 @@
 // Demo data for users without their own Goodreads export
 // Contains sample books and pre-generated AI analysis
 
-import { Book, FullAnalysis } from './types';
+import type { Book } from './types';
+import type { FullAnalysis, YearSummaryData, BookRecommendation } from './ai/schemas';
 
 // Sample books representing a diverse reading history
 export const DEMO_BOOKS: Book[] = [
@@ -55,144 +56,183 @@ export const DEMO_BOOKS: Book[] = [
 
 // Pre-generated AI analysis for demo mode (no API calls needed)
 export const DEMO_ANALYSIS: FullAnalysis = {
-  roast: {
-    raw: JSON.stringify({
-      readerSummary: "You're that friend who always has a book recommendation ready, whether anyone asked or not. Your reading list screams 'I took one philosophy class and never recovered.'",
-      roastBullets: [
-        "28 books read and you still can't pick a genre lane. Commitment issues much?",
-        "You gave The Alchemist 3 stars. Finally, someone brave enough to admit the emperor has no clothes.",
-        "Two Madeline Miller books back-to-back? Someone discovered Greek mythology was actually interesting.",
-        "Project Hail Mary AND Three-Body Problem? You're definitely the person who says 'well actually' at parties.",
-        "Your to-read list includes Infinite Jest. We both know that's never happening."
-      ],
-      habitsExposed: {
-        mostReadGenre: "Literary Fiction",
-        mostReadGenreComment: "You like your books like you like your coffee - pretentious and requiring multiple attempts to finish.",
-        readingSpeed: "Steady Reader",
-        readingSpeedComment: "2-3 books per month. Very consistent. Very... safe.",
-        ratingPattern: "Generous",
-        ratingPatternComment: "Your average rating is 4.3 stars. Either you're excellent at picking books, or you're a book people-pleaser.",
-        bookSelectionMethod: "Hype Train",
-        bookSelectionComment: "Project Hail Mary, Atomic Habits, Educated - you've read the BookTok starter pack."
-      },
-      predictions: [
-        "You'll finally start Brothers Karamazov next year. You'll get 150 pages in before 'taking a break.'",
-        "You're going to recommend Sapiens to at least three people in the next month.",
-        "That Infinite Jest on your to-read list? It'll still be there in 2030.",
-        "You'll discover a new 'life-changing' non-fiction book by February.",
-        "Someone will ask what you're reading and you'll say 'oh, just something for fun' about a 600-page literary novel."
-      ]
-    })
+  "roast": {
+    "readerSummary": "You're that friend who always has a book recommendation ready, whether anyone asked or not. Your reading list screams 'I took one philosophy class and never recovered.'",
+    "roastBullets": [
+      "28 books read and you still can't pick a genre lane. Commitment issues much?",
+      "You gave The Alchemist 3 stars. Finally, someone brave enough to admit the emperor has no clothes.",
+      "Two Madeline Miller books back-to-back? Someone discovered Greek mythology was actually interesting.",
+      "Project Hail Mary AND Three-Body Problem? You're definitely the person who says 'well actually' at parties.",
+      "Your to-read list includes Infinite Jest. We both know that's never happening."
+    ],
+    "habitsExposed": {
+      "mostReadGenre": "Literary Fiction",
+      "mostReadGenreComment": "You like your books like you like your coffee - pretentious and requiring multiple attempts to finish.",
+      "readingSpeed": "Steady Reader",
+      "readingSpeedComment": "2-3 books per month. Very consistent. Very... safe.",
+      "ratingPattern": "Generous",
+      "ratingPatternComment": "Your average rating is 4.3 stars. Either you're excellent at picking books, or you're a book people-pleaser.",
+      "bookSelectionMethod": "Hype Train",
+      "bookSelectionComment": "Project Hail Mary, Atomic Habits, Educated - you've read the BookTok starter pack."
+    },
+    "predictions": [
+      "You'll finally start Brothers Karamazov next year. You'll get 150 pages in before 'taking a break.'",
+      "You're going to recommend Sapiens to at least three people in the next month.",
+      "That Infinite Jest on your to-read list? It'll still be there in 2030.",
+      "You'll discover a new 'life-changing' non-fiction book by February.",
+      "Someone will ask what you're reading and you'll say 'oh, just something for fun' about a 600-page literary novel."
+    ]
   },
-  recommendations: {
-    raw: JSON.stringify({
-      recommendations: [
-        {
-          title: "Klara and the Sun",
-          author: "Kazuo Ishiguro",
-          whyThisBook: "You loved Never Let Me Go's quiet devastation. Ishiguro does it again with an AI narrator that'll make you question what it means to be human.",
-          connectionToReading: "Your appreciation for literary sci-fi like Station Eleven and The Overstory shows you like genre fiction with depth.",
-          themes: ["AI", "Love", "Humanity"]
+  "recommendations": {
+    "recommendations": [
+      {
+        "title": "Klara and the Sun",
+        "author": "Kazuo Ishiguro",
+        "whyThisBook": "You loved Never Let Me Go's quiet devastation. Ishiguro does it again with an AI narrator that'll make you question what it means to be human.",
+        "connectionToReading": "Your appreciation for literary sci-fi like Station Eleven and The Overstory shows you like genre fiction with depth.",
+        "themes": [
+          "AI",
+          "Love",
+          "Humanity"
+        ]
+      },
+      {
+        "title": "The House in the Cerulean Sea",
+        "author": "TJ Klune",
+        "whyThisBook": "After A Man Called Ove, you clearly appreciate grumpy characters finding unexpected family. This is fantasy's answer to that.",
+        "connectionToReading": "Your 5-star rating for Ove plus your fantasy reads (Piranesi, Name of the Wind) makes this a perfect fit.",
+        "themes": [
+          "Found Family",
+          "Fantasy",
+          "Comfort"
+        ]
+      },
+      {
+        "title": "Tomorrow, and Tomorrow, and Tomorrow",
+        "author": "Gabrielle Zevin",
+        "whyThisBook": "A beautiful exploration of creativity, friendship, and love spanning decades. It has the emotional depth you seek.",
+        "connectionToReading": "Your love for character-driven literary fiction and books that span time periods points directly here.",
+        "themes": [
+          "Friendship",
+          "Video Games",
+          "Ambition"
+        ]
+      },
+      {
+        "title": "Children of Time",
+        "author": "Adrian Tchaikovsky",
+        "whyThisBook": "Hard sci-fi with incredible worldbuilding. If you liked Three-Body Problem's scope, this will blow your mind.",
+        "connectionToReading": "Dune fan + Three-Body Problem + Project Hail Mary = you're ready for spiders evolving intelligence.",
+        "themes": [
+          "Evolution",
+          "Space",
+          "Survival"
+        ]
+      },
+      {
+        "title": "Pachinko",
+        "author": "Min Jin Lee",
+        "whyThisBook": "Epic multigenerational saga with gorgeous prose. It has the historical depth you loved in Kite Runner and The Book Thief.",
+        "connectionToReading": "Your 5-star ratings for sweeping narratives and immigrant stories make this essential.",
+        "themes": [
+          "Family",
+          "Identity",
+          "History"
+        ]
+      }
+    ],
+    "genreExpansion": "You've stayed safely in literary fiction and popular sci-fi. Consider exploring translated fiction (try Convenience Store Woman or The Memory Police) or narrative non-fiction with more edge (Empire of Pain, Say Nothing). You might also enjoy literary horror - Mexican Gothic or The Only Good Indians would push your boundaries while matching your taste for beautiful prose."
+  },
+  "profile": {
+    "demographics": {
+      "ageLifeStage": "Late 20s to mid-30s, established in career but still exploring identity",
+      "educationLevel": "Bachelor's degree or higher, likely in humanities or social sciences",
+      "professionalField": "Knowledge worker - possibly tech, academia, or creative industries",
+      "geographicLocation": "Urban or suburban, likely English-speaking Western country",
+      "familyStatus": "Single or partnered without children, values personal time for reading"
+    },
+    "mindset": {
+      "politicsValues": "Progressive-leaning, values social justice and environmental issues",
+      "riskTolerance": "Moderate - enjoys challenging ideas but from the safety of acclaimed books",
+      "learningStyle": "Deep diver - prefers to fully understand topics through multiple sources",
+      "informationDiet": "Curates carefully - follows book recommendations, literary podcasts",
+      "lifeArc": "In a growth phase - actively working on self-improvement while exploring meaning"
+    },
+    "personality": {
+      "myersBriggs": {
+        "type": "INFJ",
+        "reasoning": "Your attraction to deep character studies, philosophical themes, and books exploring human nature suggests strong Intuition and Feeling. The systematic approach to reading (completing series, exploring authors deeply) indicates Judging."
+      },
+      "bigFive": {
+        "openness": {
+          "level": "High",
+          "explanation": "Your diverse genre exploration from hard sci-fi to literary fiction to self-help demonstrates intellectual curiosity"
         },
-        {
-          title: "The House in the Cerulean Sea",
-          author: "TJ Klune",
-          whyThisBook: "After A Man Called Ove, you clearly appreciate grumpy characters finding unexpected family. This is fantasy's answer to that.",
-          connectionToReading: "Your 5-star rating for Ove plus your fantasy reads (Piranesi, Name of the Wind) makes this a perfect fit.",
-          themes: ["Found Family", "Fantasy", "Comfort"]
+        "conscientiousness": {
+          "level": "High",
+          "explanation": "Consistent reading pace of 2-3 books monthly, thoughtful reviews, organized to-read list"
         },
-        {
-          title: "Tomorrow, and Tomorrow, and Tomorrow",
-          author: "Gabrielle Zevin",
-          whyThisBook: "A beautiful exploration of creativity, friendship, and love spanning decades. It has the emotional depth you seek.",
-          connectionToReading: "Your love for character-driven literary fiction and books that span time periods points directly here.",
-          themes: ["Friendship", "Video Games", "Ambition"]
+        "extraversion": {
+          "level": "Medium",
+          "explanation": "Preference for introspective narratives and solitary activity suggests introversion"
         },
-        {
-          title: "Children of Time",
-          author: "Adrian Tchaikovsky",
-          whyThisBook: "Hard sci-fi with incredible worldbuilding. If you liked Three-Body Problem's scope, this will blow your mind.",
-          connectionToReading: "Dune fan + Three-Body Problem + Project Hail Mary = you're ready for spiders evolving intelligence.",
-          themes: ["Evolution", "Space", "Survival"]
+        "agreeableness": {
+          "level": "High",
+          "explanation": "Generous ratings, empathetic book choices, drawn to stories about connection"
         },
-        {
-          title: "Pachinko",
-          author: "Min Jin Lee",
-          whyThisBook: "Epic multigenerational saga with gorgeous prose. It has the historical depth you loved in Kite Runner and The Book Thief.",
-          connectionToReading: "Your 5-star ratings for sweeping narratives and immigrant stories make this essential.",
-          themes: ["Family", "Identity", "History"]
+        "neuroticism": {
+          "level": "Medium",
+          "explanation": "Attracted to books about meaning and anxiety (1984, The Road) but also comfort reads"
         }
-      ],
-      genreExpansion: "You've stayed safely in literary fiction and popular sci-fi. Consider exploring translated fiction (try Convenience Store Woman or The Memory Police) or narrative non-fiction with more edge (Empire of Pain, Say Nothing). You might also enjoy literary horror - Mexican Gothic or The Only Good Indians would push your boundaries while matching your taste for beautiful prose."
-    })
-  },
-  profile: {
-    raw: JSON.stringify({
-      demographics: {
-        ageLifeStage: "Late 20s to mid-30s, established in career but still exploring identity",
-        educationLevel: "Bachelor's degree or higher, likely in humanities or social sciences",
-        professionalField: "Knowledge worker - possibly tech, academia, or creative industries",
-        geographicLocation: "Urban or suburban, likely English-speaking Western country",
-        familyStatus: "Single or partnered without children, values personal time for reading"
+      }
+    },
+    "detailedAnalysis": [
+      {
+        "title": "Intellectual Identity",
+        "conclusion": "You use books as a way to signal and develop intellectual identity",
+        "evidence": [
+          "Reading Sapiens and Thinking Fast and Slow for Big Ideas",
+          "Tackling 'important' literary fiction",
+          "Keeping challenging books on to-read list even if unlikely to read"
+        ],
+        "confidence": "high"
       },
-      mindset: {
-        politicsValues: "Progressive-leaning, values social justice and environmental issues",
-        riskTolerance: "Moderate - enjoys challenging ideas but from the safety of acclaimed books",
-        learningStyle: "Deep diver - prefers to fully understand topics through multiple sources",
-        informationDiet: "Curates carefully - follows book recommendations, literary podcasts",
-        lifeArc: "In a growth phase - actively working on self-improvement while exploring meaning"
+      {
+        "title": "Emotional Processing",
+        "conclusion": "Fiction serves as a safe space for emotional exploration",
+        "evidence": [
+          "Multiple 'devastating' reads (Kite Runner, Book Thief, Song of Achilles)",
+          "Seeking catharsis through tragic narratives",
+          "Reviews emphasizing emotional impact"
+        ],
+        "confidence": "high"
       },
-      personality: {
-        myersBriggs: {
-          type: "INFJ",
-          reasoning: "Your attraction to deep character studies, philosophical themes, and books exploring human nature suggests strong Intuition and Feeling. The systematic approach to reading (completing series, exploring authors deeply) indicates Judging."
-        },
-        bigFive: {
-          openness: "High - Your diverse genre exploration from hard sci-fi to literary fiction to self-help demonstrates intellectual curiosity",
-          conscientiousness: "High - Consistent reading pace of 2-3 books monthly, thoughtful reviews, organized to-read list",
-          extraversion: "Low to Medium - Preference for introspective narratives and solitary activity suggests introversion",
-          agreeableness: "High - Generous ratings, empathetic book choices, drawn to stories about connection",
-          neuroticism: "Low to Medium - Attracted to books about meaning and anxiety (1984, The Road) but also comfort reads"
-        }
-      },
-      detailedAnalysis: [
-        {
-          title: "Intellectual Identity",
-          conclusion: "You use books as a way to signal and develop intellectual identity",
-          evidence: ["Reading Sapiens and Thinking Fast and Slow for Big Ideas", "Tackling 'important' literary fiction", "Keeping challenging books on to-read list even if unlikely to read"],
-          confidence: "High"
-        },
-        {
-          title: "Emotional Processing",
-          conclusion: "Fiction serves as a safe space for emotional exploration",
-          evidence: ["Multiple 'devastating' reads (Kite Runner, Book Thief, Song of Achilles)", "Seeking catharsis through tragic narratives", "Reviews emphasizing emotional impact"],
-          confidence: "High"
-        },
-        {
-          title: "Search for Meaning",
-          conclusion: "Currently grappling with existential questions through reading choices",
-          evidence: ["Dystopian classics exploring society (1984, Brave New World)", "Philosophy-adjacent fiction (The Alchemist, Midnight Library)", "Self-improvement non-fiction (Atomic Habits)"],
-          confidence: "Medium"
-        }
-      ]
-    })
+      {
+        "title": "Search for Meaning",
+        "conclusion": "Currently grappling with existential questions through reading choices",
+        "evidence": [
+          "Dystopian classics exploring society (1984, Brave New World)",
+          "Philosophy-adjacent fiction (The Alchemist, Midnight Library)",
+          "Self-improvement non-fiction (Atomic Habits)"
+        ],
+        "confidence": "medium"
+      }
+    ]
   },
-  insights: {
-    raw: JSON.stringify({
-      literaryPortrait: "You're a seeker dressed as a reader. Your bookshelf isn't just entertainment—it's a map of your quest to understand what makes life meaningful. You oscillate between escapist wonder (fantasy, sci-fi) and confronting hard truths (dystopia, literary fiction), never settling too long in either camp.",
-      dominantThemes: "Identity and belonging echo throughout your choices. From Kvothe's origin story to Circe's self-discovery, from Educated's family rupture to Ove's reluctant community—you're drawn to characters figuring out who they are and where they fit. The secondary thread is mortality and legacy: what we leave behind, what makes a life worthwhile.",
-      readingJourney: "2023 was your year of classics and emotional devastation. 2024 shifted toward contemporary literary fiction and science fiction with heart. You've moved from 'books you should read' toward 'books that resonate.' This evolution suggests growing confidence in your taste.",
-      readerArchetype: "The Philosophical Adventurer - You want mind-expanding ideas wrapped in beautiful prose and emotional resonance. Pure entertainment isn't enough; you need to feel changed. But you also want the journey to be enjoyable, not homework.",
-      intellectualProfile: "Your reading reveals someone building a personal philosophy from multiple sources. You're synthesizing scientific worldview (Sapiens, Three-Body Problem) with humanistic values (Educated, A Man Called Ove) and self-improvement frameworks (Atomic Habits). This bricolage approach suggests independent thinking rather than adherence to any single ideology.",
-      hiddenPatterns: "You read in pairs and clusters without realizing it. Two Millers, two dystopias, multiple 'quiet apocalypse' books. You also tend to alternate heavy and light—devastation followed by comfort. This isn't random; it's emotional self-regulation through reading.",
-      growthAreas: "Your to-read list skews toward intimidating 'important' books you may never read. Consider why. You might grow more by following curiosity toward genres you've dismissed (romance, horror, graphic novels) rather than adding more literary obligation."
-    })
+  "insights": {
+    "literaryPortrait": "You're a seeker dressed as a reader. Your bookshelf isn't just entertainment—it's a map of your quest to understand what makes life meaningful. You oscillate between escapist wonder (fantasy, sci-fi) and confronting hard truths (dystopia, literary fiction), never settling too long in either camp.",
+    "dominantThemes": "Identity and belonging echo throughout your choices. From Kvothe's origin story to Circe's self-discovery, from Educated's family rupture to Ove's reluctant community—you're drawn to characters figuring out who they are and where they fit. The secondary thread is mortality and legacy: what we leave behind, what makes a life worthwhile.",
+    "readingJourney": "2023 was your year of classics and emotional devastation. 2024 shifted toward contemporary literary fiction and science fiction with heart. You've moved from 'books you should read' toward 'books that resonate.' This evolution suggests growing confidence in your taste.",
+    "readerArchetype": "The Philosophical Adventurer - You want mind-expanding ideas wrapped in beautiful prose and emotional resonance. Pure entertainment isn't enough; you need to feel changed. But you also want the journey to be enjoyable, not homework.",
+    "intellectualProfile": "Your reading reveals someone building a personal philosophy from multiple sources. You're synthesizing scientific worldview (Sapiens, Three-Body Problem) with humanistic values (Educated, A Man Called Ove) and self-improvement frameworks (Atomic Habits). This bricolage approach suggests independent thinking rather than adherence to any single ideology.",
+    "hiddenPatterns": "You read in pairs and clusters without realizing it. Two Millers, two dystopias, multiple 'quiet apocalypse' books. You also tend to alternate heavy and light—devastation followed by comfort. This isn't random; it's emotional self-regulation through reading.",
+    "growthAreas": "Your to-read list skews toward intimidating 'important' books you may never read. Consider why. You might grow more by following curiosity toward genres you've dismissed (romance, horror, graphic novels) rather than adding more literary obligation."
   },
-  generatedAt: new Date().toISOString()
+  "generatedAt": "2024-12-31T12:00:00.000Z"
 };
 
 // Pre-generated year summary for demo
-export const DEMO_YEAR_SUMMARY = {
+export const DEMO_YEAR_SUMMARY: YearSummaryData = {
   headline: "The Year of Seeking Meaning Through Stories",
   overview: "2024 was defined by your search for depth—in science fiction that asks big questions, literary fiction that breaks hearts, and non-fiction that promises transformation. You read not just for escape, but for understanding.",
   keyThemes: [
@@ -222,6 +262,50 @@ export const DEMO_YEAR_SUMMARY = {
   readerPortrait: "In 2024, you were a reader in transition—moving from 'should reads' to 'want reads' while still honoring intellectual ambition. You sought transformation through books, whether emotional catharsis, philosophical insight, or practical improvement. You read with intention but also allowed yourself pleasure.",
   lookingAhead: "Based on your patterns, you might love: literary mysteries (The Seven Husbands of Evelyn Hugo), translated fiction (The Memory Police), or hybrid memoir-science books (The Body Keeps the Score). You're ready for more adventurous choices—trust your evolving taste."
 };
+
+// Sample answers for the Find Books page, used by mock mode
+export const DEMO_PROMPT_RECOMMENDATIONS: BookRecommendation[] = [
+  {
+    title: "The House in the Cerulean Sea",
+    author: "TJ Klune",
+    whyThisBook: "A warm, funny story that fits a lighter mood without being empty.",
+    connectionToReading: "You gave A Man Called Ove 5 stars, and this has the same grump-finds-family heart.",
+    whatToExpect: "A caseworker visits an orphanage for magical children and slowly finds a home there.",
+    themes: ["Found Family", "Comfort", "Fantasy"],
+  },
+  {
+    title: "Children of Time",
+    author: "Adrian Tchaikovsky",
+    whyThisBook: "Big-idea science fiction with a story that keeps moving.",
+    connectionToReading: "Dune, The Three-Body Problem and Project Hail Mary show you like ideas at a huge scale.",
+    whatToExpect: "Humanity's last survivors meet a planet where spiders have evolved intelligence.",
+    themes: ["Evolution", "Space", "Survival"],
+  },
+  {
+    title: "Pachinko",
+    author: "Min Jin Lee",
+    whyThisBook: "A sweeping family saga with real emotional weight.",
+    connectionToReading: "Your high ratings for The Kite Runner and The Book Thief point straight here.",
+    whatToExpect: "Four generations of a Korean family in Japan across the twentieth century.",
+    themes: ["Family", "Identity", "History"],
+  },
+  {
+    title: "Tomorrow, and Tomorrow, and Tomorrow",
+    author: "Gabrielle Zevin",
+    whyThisBook: "A character-driven story about friendship and making things together.",
+    connectionToReading: "You love literary fiction that follows people across many years, like Station Eleven.",
+    whatToExpect: "Two friends build video games together over thirty years of love, loss and rivalry.",
+    themes: ["Friendship", "Ambition", "Games"],
+  },
+  {
+    title: "Say Nothing",
+    author: "Patrick Radden Keefe",
+    whyThisBook: "Narrative non-fiction that reads like a thriller.",
+    connectionToReading: "Educated and Sapiens show you like true stories told with a strong narrative pull.",
+    whatToExpect: "A murder and its long shadow during the Troubles in Northern Ireland.",
+    themes: ["History", "Ireland", "Memory"],
+  },
+];
 
 // Example preview content for homepage
 export const EXAMPLE_PREVIEWS = {

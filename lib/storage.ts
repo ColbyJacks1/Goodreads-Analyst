@@ -1,34 +1,99 @@
 // localStorage helpers for persisting book data and analysis
 
-import { Book, FullAnalysis, STORAGE_KEYS } from './types';
-import { DEMO_BOOKS, DEMO_ANALYSIS } from './demo-data';
+import { Book, STORAGE_KEYS } from './types';
+import { fullAnalysis, yearSummary, type FullAnalysis, type YearSummaryData } from './ai/schemas';
+import { DEMO_BOOKS, DEMO_ANALYSIS, DEMO_YEAR_SUMMARY } from './demo-data';
 
 const DEMO_MODE_KEY = 'goodreads_demo_mode';
+// Analysis was stored as raw text under this key before the v2 shape.
+const OLD_ANALYSIS_KEY = 'goodreads-analyzer-analysis';
 
-// Check if we're in browser environment
-const isBrowser = typeof window !== 'undefined';
+// True when localStorage is available (browser, or a test stub)
+function canUseStorage(): boolean {
+  return typeof localStorage !== 'undefined';
+}
+
+// ============================================
+// Change notifier
+// ============================================
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
 
 /**
- * Save books to localStorage
- * Automatically exits demo mode when saving real user data
+ * Subscribe to storage changes made through this module (and, in the browser,
+ * changes made in other tabs). Returns an unsubscribe function.
  */
-export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingAnalysis: boolean = true): void {
-  if (!isBrowser) return;
-  
+export function subscribe(listener: Listener): () => void {
+  listeners.add(listener);
+  const onStorage = () => listener();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage);
+    }
+  };
+}
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+// ============================================
+// Books
+// ============================================
+
+export type SaveResult = { ok: true } | { ok: false; reason: 'quota' | 'unknown' };
+
+/** Longest review kept in storage. The AI only reads the first 300 characters. */
+export const MAX_STORED_REVIEW_CHARS = 2000;
+
+/** Drop fields nothing reads and cut long reviews, so big libraries fit in localStorage. */
+export function slimBook(book: Book): Book {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { description, coverUrl, publisher, bookshelves, ...rest } = book;
+  const review = rest.myReview;
+  return review && review.length > MAX_STORED_REVIEW_CHARS
+    ? { ...rest, myReview: review.slice(0, MAX_STORED_REVIEW_CHARS) }
+    : rest;
+}
+
+function isQuotaError(error: unknown): boolean {
+  if (!(error instanceof DOMException)) return false;
+  return error.name === 'QuotaExceededError'
+    || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+    || error.code === 22
+    || error.code === 1014;
+}
+
+/**
+ * Save books to localStorage. Saving real user data exits demo mode.
+ * A new upload also clears old results. Updating books (for example after
+ * looking up genres) passes clearExistingAnalysis = false and keeps them.
+ * Nothing else changes when the save fails.
+ */
+export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingAnalysis: boolean = true): SaveResult {
+  if (!canUseStorage()) return { ok: false, reason: 'unknown' };
+
   try {
-    // Exit demo mode when saving real user data
+    localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(books.map(slimBook)));
+    localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
     if (!isDemo) {
       localStorage.removeItem(DEMO_MODE_KEY);
-      // Clear any existing analysis when new data is uploaded (but not when just updating books)
       if (clearExistingAnalysis) {
         localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+        localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
       }
     }
-    
-    localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(books));
-    localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
+    return { ok: true };
   } catch (error) {
     console.error('Failed to save books to localStorage:', error);
+    return { ok: false, reason: isQuotaError(error) ? 'quota' : 'unknown' };
+  } finally {
+    notify();
   }
 }
 
@@ -36,8 +101,8 @@ export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingA
  * Get books from localStorage
  */
 export function getBooks(): Book[] {
-  if (!isBrowser) return [];
-  
+  if (!canUseStorage()) return [];
+
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.BOOKS);
     if (!stored) return [];
@@ -49,16 +114,15 @@ export function getBooks(): Book[] {
 }
 
 /**
- * Check if books exist in localStorage
+ * Check if books exist in localStorage.
+ * Cheap on purpose: it is used as a useSyncExternalStore snapshot.
  */
 export function hasBooks(): boolean {
-  if (!isBrowser) return false;
-  
+  if (!canUseStorage()) return false;
+
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.BOOKS);
-    if (!stored) return false;
-    const books = JSON.parse(stored) as Book[];
-    return books.length > 0;
+    return !!stored && stored !== '[]';
   } catch {
     return false;
   }
@@ -68,8 +132,8 @@ export function hasBooks(): boolean {
  * Get the count of stored books
  */
 export function getBookCount(): number {
-  if (!isBrowser) return 0;
-  
+  if (!canUseStorage()) return 0;
+
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.BOOKS);
     if (!stored) return 0;
@@ -84,69 +148,122 @@ export function getBookCount(): number {
  * Clear books from localStorage
  */
 export function clearBooks(): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
+    localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear books from localStorage:', error);
+  } finally {
+    notify();
   }
 }
+
+// ============================================
+// Analysis
+// ============================================
 
 /**
  * Save analysis results to localStorage
  */
 export function saveAnalysis(analysis: FullAnalysis): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     localStorage.setItem(STORAGE_KEYS.ANALYSIS, JSON.stringify(analysis));
   } catch (error) {
     console.error('Failed to save analysis to localStorage:', error);
+  } finally {
+    notify();
   }
 }
 
 /**
- * Get analysis results from localStorage
+ * Get analysis results from localStorage.
+ * Returns null if the stored value does not match the current shape, so a bad
+ * cache can never crash a card.
  */
 export function getAnalysis(): FullAnalysis | null {
-  if (!isBrowser) return null;
+  if (!canUseStorage()) return null;
   
   try {
-    const stored = localStorage.getItem(STORAGE_KEYS.ANALYSIS);
-    if (!stored) return null;
-    return JSON.parse(stored) as FullAnalysis;
+    // Free the space used by the old format
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
+    return parseAnalysis(localStorage.getItem(STORAGE_KEYS.ANALYSIS));
   } catch (error) {
     console.error('Failed to get analysis from localStorage:', error);
     return null;
   }
 }
 
+/** Parse a stored analysis string. Null if missing or not the current shape. */
+export function parseAnalysis(stored: string | null): FullAnalysis | null {
+  if (!stored) return null;
+  try {
+    const parsed = fullAnalysis.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Parse a stored books string. Empty list if missing or broken. */
+export function parseBooks(stored: string | null): Book[] {
+  if (!stored) return [];
+  try {
+    const parsed = JSON.parse(stored);
+    return Array.isArray(parsed) ? (parsed as Book[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Raw stored strings, for useSyncExternalStore snapshots (strings compare by value). */
+export function readRawBooks(): string | null {
+  return canUseStorage() ? localStorage.getItem(STORAGE_KEYS.BOOKS) : null;
+}
+
+let oldKeyRemoved = false;
+
+export function readRawAnalysis(): string | null {
+  if (!canUseStorage()) return null;
+  if (!oldKeyRemoved) {
+    // Free the space used by the old format, once per page load
+    oldKeyRemoved = true;
+    try {
+      localStorage.removeItem(OLD_ANALYSIS_KEY);
+    } catch {
+      // ignore
+    }
+  }
+  return localStorage.getItem(STORAGE_KEYS.ANALYSIS);
+}
+
+/**
+ * Merge part of an analysis into what is stored, keeping the other parts.
+ */
+export function mergeAnalysis(part: Partial<FullAnalysis>): FullAnalysis {
+  const merged: FullAnalysis = { ...(getAnalysis() ?? {}), ...part, generatedAt: new Date().toISOString() };
+  saveAnalysis(merged);
+  return merged;
+}
+
 /**
  * Clear analysis from localStorage
  */
 export function clearAnalysis(): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
   } catch (error) {
     console.error('Failed to clear analysis from localStorage:', error);
-  }
-}
-
-/**
- * Get last updated timestamp
- */
-export function getLastUpdated(): string | null {
-  if (!isBrowser) return null;
-  
-  try {
-    return localStorage.getItem(STORAGE_KEYS.LAST_UPDATED);
-  } catch {
-    return null;
+  } finally {
+    notify();
   }
 }
 
@@ -158,8 +275,8 @@ export function getLastUpdated(): string | null {
  * Check if currently in demo mode
  */
 export function isDemoMode(): boolean {
-  if (!isBrowser) return false;
-  
+  if (!canUseStorage()) return false;
+
   try {
     return localStorage.getItem(DEMO_MODE_KEY) === 'true';
   } catch {
@@ -171,20 +288,25 @@ export function isDemoMode(): boolean {
  * Load demo data into storage
  */
 export function loadDemoData(): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     // Set demo mode flag
     localStorage.setItem(DEMO_MODE_KEY, 'true');
-    
+
     // Load demo books
     localStorage.setItem(STORAGE_KEYS.BOOKS, JSON.stringify(DEMO_BOOKS));
     localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, new Date().toISOString());
-    
+
     // Load pre-generated analysis
     localStorage.setItem(STORAGE_KEYS.ANALYSIS, JSON.stringify(DEMO_ANALYSIS));
+
+    // Load the pre-generated 2024 year summary, replacing any old ones
+    localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ 2024: DEMO_YEAR_SUMMARY }));
   } catch (error) {
     console.error('Failed to load demo data:', error);
+  } finally {
+    notify();
   }
 }
 
@@ -192,29 +314,19 @@ export function loadDemoData(): void {
  * Clear demo mode and data
  */
 export function clearDemoData(): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     localStorage.removeItem(DEMO_MODE_KEY);
     localStorage.removeItem(STORAGE_KEYS.BOOKS);
     localStorage.removeItem(STORAGE_KEYS.LAST_UPDATED);
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(OLD_ANALYSIS_KEY);
+    localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear demo data:', error);
-  }
-}
-
-/**
- * Exit demo mode when user uploads their own data
- * This is called automatically when saveBooks is used with non-demo data
- */
-export function exitDemoMode(): void {
-  if (!isBrowser) return;
-  
-  try {
-    localStorage.removeItem(DEMO_MODE_KEY);
-  } catch (error) {
-    console.error('Failed to exit demo mode:', error);
+  } finally {
+    notify();
   }
 }
 
@@ -225,28 +337,37 @@ export function exitDemoMode(): void {
 /**
  * Save a year summary to localStorage
  */
-export function saveYearSummary(year: number, summary: unknown): void {
-  if (!isBrowser) return;
-  
+export function saveYearSummary(year: number, summary: YearSummaryData): void {
+  if (!canUseStorage()) return;
+
   try {
     const existing = getYearSummaries();
     existing[year] = summary;
     localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify(existing));
   } catch (error) {
     console.error('Failed to save year summary:', error);
+  } finally {
+    notify();
   }
 }
 
 /**
- * Get all year summaries from localStorage
+ * Get all year summaries from localStorage. Entries that do not match the
+ * current shape are skipped.
  */
-export function getYearSummaries(): Record<number, unknown> {
-  if (!isBrowser) return {};
+export function getYearSummaries(): Record<number, YearSummaryData> {
+  if (!canUseStorage()) return {};
   
   try {
     const stored = localStorage.getItem(STORAGE_KEYS.YEAR_SUMMARIES);
     if (!stored) return {};
-    return JSON.parse(stored);
+    const raw = JSON.parse(stored) as Record<string, unknown>;
+    const out: Record<number, YearSummaryData> = {};
+    for (const [year, value] of Object.entries(raw ?? {})) {
+      const parsed = yearSummary.safeParse(value);
+      if (parsed.success) out[Number(year)] = parsed.data;
+    }
+    return out;
   } catch (error) {
     console.error('Failed to get year summaries:', error);
     return {};
@@ -256,7 +377,7 @@ export function getYearSummaries(): Record<number, unknown> {
 /**
  * Get a specific year's summary from localStorage
  */
-export function getYearSummary(year: number): unknown | null {
+export function getYearSummary(year: number): YearSummaryData | null {
   const summaries = getYearSummaries();
   return summaries[year] || null;
 }
@@ -265,12 +386,13 @@ export function getYearSummary(year: number): unknown | null {
  * Clear all year summaries
  */
 export function clearYearSummaries(): void {
-  if (!isBrowser) return;
-  
+  if (!canUseStorage()) return;
+
   try {
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear year summaries:', error);
+  } finally {
+    notify();
   }
 }
-

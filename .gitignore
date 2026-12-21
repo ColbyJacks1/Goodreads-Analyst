@@ -43,3 +43,7 @@ next-env.d.ts
 # legacy/development artifacts
 /V1 Codebase/
 /Plans/
+
+# prompt tuning: run output and personal exports
+/evals/runs/
+/evals/libraries/

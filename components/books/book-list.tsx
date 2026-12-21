@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Search, SortAsc, SortDesc, Filter } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Book } from '@/lib/types';
 import { BookCard } from './book-card';
 import { Input } from '@/components/ui/input';
@@ -22,6 +22,8 @@ interface BookListProps {
   compact?: boolean;
 }
 
+const PAGE_SIZE = 60;
+
 type SortOption = 'rating-desc' | 'rating-asc' | 'date-desc' | 'date-asc' | 'title-asc' | 'title-desc';
 
 export function BookList({ 
@@ -34,6 +36,7 @@ export function BookList({
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('date-desc');
   const [filterRating, setFilterRating] = useState<string>('all');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   
   const filteredAndSortedBooks = useMemo(() => {
     let result = [...books];
@@ -82,6 +85,8 @@ export function BookList({
     return result;
   }, [books, search, sortBy, filterRating, maxBooks]);
   
+  const visibleBooks = filteredAndSortedBooks.slice(0, visibleCount);
+
   return (
     <div className="space-y-4">
       {/* Controls */}
@@ -93,7 +98,7 @@ export function BookList({
               <Input
                 placeholder="Search books or authors..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setVisibleCount(PAGE_SIZE); }}
                 className="pl-9"
               />
             </div>
@@ -101,7 +106,7 @@ export function BookList({
           
           {showFilters && (
             <div className="flex gap-2">
-              <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
+              <Select value={sortBy} onValueChange={(v) => { setSortBy(v as SortOption); setVisibleCount(PAGE_SIZE); }}>
                 <SelectTrigger className="w-[160px]">
                   <SelectValue placeholder="Sort by" />
                 </SelectTrigger>
@@ -115,7 +120,7 @@ export function BookList({
                 </SelectContent>
               </Select>
               
-              <Select value={filterRating} onValueChange={setFilterRating}>
+              <Select value={filterRating} onValueChange={(v) => { setFilterRating(v); setVisibleCount(PAGE_SIZE); }}>
                 <SelectTrigger className="w-[120px]">
                   <SelectValue placeholder="Rating" />
                 </SelectTrigger>
@@ -135,7 +140,7 @@ export function BookList({
       
       {/* Results count */}
       <p className="text-sm text-muted-foreground">
-        Showing {filteredAndSortedBooks.length} of {books.length} books
+        Showing {visibleBooks.length.toLocaleString()} of {filteredAndSortedBooks.length.toLocaleString()} books
       </p>
       
       {/* Book Grid */}
@@ -144,7 +149,7 @@ export function BookList({
           ? 'space-y-2' 
           : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
         }>
-          {filteredAndSortedBooks.map((book) => (
+          {visibleBooks.map((book) => (
             <BookCard 
               key={book.id} 
               book={book} 
@@ -153,7 +158,17 @@ export function BookList({
             />
           ))}
         </div>
-      ) : (
+      ) : null}
+
+      {visibleBooks.length < filteredAndSortedBooks.length && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => setVisibleCount(count => count + PAGE_SIZE)}>
+            Show more
+          </Button>
+        </div>
+      )}
+
+      {filteredAndSortedBooks.length === 0 && (
         <div className="text-center py-12 text-muted-foreground">
           <p>No books found matching your criteria</p>
         </div>

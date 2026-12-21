@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useRef, useCallback } from 'react';
-import { Share2, Copy, Check, X, BookOpen, Calendar, Image } from 'lucide-react';
+import { Share2, Copy, Check, X, Calendar, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { YearStats } from '@/lib/types';
-import { YearSummaryData } from '@/app/api/year-summary/route';
+import type { YearSummaryData } from '@/lib/types';
 import html2canvas from 'html2canvas';
 
 interface YearShareButtonProps {
@@ -232,7 +232,7 @@ function YearShareModal({ stats, summary, onClose }: YearShareModalProps) {
             {summary?.headline && (
               <div className="mb-3">
                 <p className="text-xs font-semibold mb-1" style={{ color: '#059669' }}>✨ Year Theme</p>
-                <p className="text-sm font-medium italic">"{summary.headline}"</p>
+                <p className="text-sm font-medium italic">&quot;{summary.headline}&quot;</p>
               </div>
             )}
             
@@ -272,7 +272,7 @@ function YearShareModal({ stats, summary, onClose }: YearShareModalProps) {
               </>
             ) : (
               <>
-                <Image className="w-4 h-4" />
+                <ImageIcon className="w-4 h-4" aria-hidden="true" />
                 Share as Image
               </>
             )}

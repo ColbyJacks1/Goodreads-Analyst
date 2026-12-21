@@ -1,181 +1,35 @@
-// API route for prompt-based recommendations using Google Gemini
+// Book recommendations for a typed request, using the whole library as context.
 
-import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { Book, RecommendResponse, BookRecommendation } from '@/lib/types';
-import { promises as fs } from 'fs';
-import path from 'path';
+import { NextResponse } from 'next/server';
+import { generateJson } from '@/lib/ai/gemini';
+import { capLibrary, validateBooks } from '@/lib/ai/library';
+import { groundRecommendations } from '@/lib/ai/grounding';
+import { buildRecommendPrompt } from '@/lib/ai/prompts';
+import { promptRecommendations, type RecommendResponse } from '@/lib/ai/schemas';
+import { AiError, toErrorResponse } from '@/lib/ai/errors';
+import { readJsonBody, readBookArray } from '@/lib/ai/request';
+import { MAX_PROMPT_CHARS } from '@/lib/ai/limits';
 
-// Initialize Gemini
-const genAI = new GoogleGenerativeAI(process.env.GOOGLE_GEMINI_API_KEY || '');
+export const maxDuration = 60;
 
-interface RecommendRequestBody {
-  books: Book[];
-  prompt: string;
-}
-
-/**
- * Format books for LLM context
- */
-function formatBooksForPrompt(books: Book[]): string {
-  // Sort by rating (highest first) and date read (most recent first)
-  const sortedBooks = [...books].sort((a, b) => {
-    const ratingDiff = (b.myRating || 0) - (a.myRating || 0);
-    if (ratingDiff !== 0) return ratingDiff;
-    
-    const dateA = a.dateRead || a.dateAdded || '';
-    const dateB = b.dateRead || b.dateAdded || '';
-    return dateB.localeCompare(dateA);
-  });
-  
-  // Limit to top 100 books to keep prompt reasonable
-  const limitedBooks = sortedBooks.slice(0, 100);
-  
-  return limitedBooks.map(book => {
-    const rating = book.myRating || 'No rating';
-    const date = book.dateRead || book.dateAdded || 'Unknown date';
-    const genres = book.genres.length > 0 ? book.genres.join(', ') : null;
-    
-    let line = `- ${book.title} by ${book.author} (Rating: ${rating}, Read: ${date})`;
-    
-    if (genres) {
-      line += ` [Genres: ${genres}]`;
-    }
-    
-    return line;
-  }).join('\n');
-}
-
-/**
- * Load prompt template from file
- */
-async function loadPromptTemplate(): Promise<string> {
-  const promptPath = path.join(process.cwd(), 'prompts', 'prompt-recommendations.md');
-  
+export async function POST(request: Request): Promise<NextResponse<RecommendResponse>> {
   try {
-    return await fs.readFile(promptPath, 'utf-8');
+    const body = await readJsonBody(request);
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    if (!prompt) throw new AiError('bad_request', 'Tell us what you are in the mood for.');
+    if (prompt.length > MAX_PROMPT_CHARS) {
+      throw new AiError('bad_request', `That request is too long. Keep it under ${MAX_PROMPT_CHARS} characters.`);
+    }
+    const raw = readBookArray(body);
+    const { books } = capLibrary(raw);
+    if (books.length === 0) throw new AiError('bad_request', 'No books were found in your library.');
+
+    const { system, user } = buildRecommendPrompt(books, prompt);
+    const data = await generateJson({ feature: 'recommend', system, user, schema: promptRecommendations });
+    const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw));
+    return NextResponse.json({ success: true, recommendations });
   } catch (error) {
-    console.error('Failed to load prompt template:', error);
-    throw new Error('Failed to load prompt template');
+    const { status, message } = toErrorResponse(error, 'recommend');
+    return NextResponse.json({ success: false, error: message }, { status });
   }
 }
-
-/**
- * Parse recommendations from LLM response
- */
-function parseRecommendations(response: string): BookRecommendation[] {
-  const recommendations: BookRecommendation[] = [];
-  
-  // Match recommendation blocks (### 1., ### 2., etc. or ### A Stretch Pick)
-  const recPattern = /### (?:\d+\.|A Stretch Pick)[^\n]*\n([^#]*?)(?=### |\n## |$)/g;
-  let match;
-  
-  while ((match = recPattern.exec(response)) !== null) {
-    const block = match[1].trim();
-    
-    // Extract title and author from the header
-    const headerMatch = match[0].match(/### (?:\d+\.|A Stretch Pick)\s*(.+?)\s+by\s+(.+?)(?:\n|$)/);
-    if (!headerMatch) continue;
-    
-    const title = headerMatch[1].replace(/\*\*/g, '').trim();
-    const author = headerMatch[2].replace(/\*\*/g, '').trim();
-    
-    // Extract why this matches request
-    const requestMatch = block.match(/\*\*Why this matches your request:\*\*\s*([^\n]+)/);
-    const fitsMatch = block.match(/\*\*Why it fits YOU:\*\*\s*([^\n]+)/);
-    const expectMatch = block.match(/\*\*What to expect:\*\*\s*([^\n]+)/);
-    
-    const rec = {
-      title,
-      author,
-      whyThisBook: requestMatch ? requestMatch[1].trim() : '',
-      connectionToReading: fitsMatch ? fitsMatch[1].trim() : '',
-      whatToExpect: expectMatch ? expectMatch[1].trim() : '',
-      themes: [],
-    };
-    
-    // Only add if we have at least some meaningful content
-    if (rec.whyThisBook || rec.connectionToReading || rec.whatToExpect) {
-      recommendations.push(rec);
-    }
-  }
-  
-  return recommendations;
-}
-
-export async function POST(request: NextRequest): Promise<NextResponse<RecommendResponse>> {
-  try {
-    // Check for API key
-    if (!process.env.GOOGLE_GEMINI_API_KEY) {
-      return NextResponse.json(
-        { success: false, error: 'Gemini API key not configured' },
-        { status: 500 }
-      );
-    }
-    
-    const body: RecommendRequestBody = await request.json();
-    
-    if (!body.books || !Array.isArray(body.books) || body.books.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'No books provided for recommendations' },
-        { status: 400 }
-      );
-    }
-    
-    if (!body.prompt || body.prompt.trim().length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'No prompt provided' },
-        { status: 400 }
-      );
-    }
-    
-    const { books, prompt } = body;
-    
-    // Format books for the prompt
-    const booksText = formatBooksForPrompt(books);
-    
-    // Load and fill template
-    const template = await loadPromptTemplate();
-    const fullPrompt = template
-      .replace('{books}', booksText)
-      .replace('{prompt}', prompt)
-      .replace('"{prompt}"', `"${prompt}"`);
-    
-    // Get the model
-    const model = genAI.getGenerativeModel({ model: 'gemini-3-flash-preview' });
-    
-    // Generate recommendations
-    const result = await model.generateContent(fullPrompt);
-    const response = result.response.text();
-    
-    // Parse recommendations from response
-    const recommendations = parseRecommendations(response);
-    
-    // If parsing failed, return raw response for debugging
-    if (recommendations.length === 0) {
-      console.warn('Failed to parse recommendations, returning raw response');
-      return NextResponse.json({
-        success: true,
-        recommendations: [{
-          title: 'See Full Response',
-          author: 'AI Generated',
-          whyThisBook: response.substring(0, 500),
-          connectionToReading: '',
-          themes: [],
-        }],
-      });
-    }
-    
-    return NextResponse.json({
-      success: true,
-      recommendations,
-    });
-  } catch (error) {
-    console.error('Recommend API error:', error);
-    return NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : 'Recommendation failed' },
-      { status: 500 }
-    );
-  }
-}
-

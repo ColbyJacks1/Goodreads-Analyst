@@ -1,0 +1,21 @@
+// Caps on what the AI routes accept and send to Gemini.
+
+/** Larger request bodies get HTTP 413. */
+export const MAX_BODY_BYTES = 1_500_000;
+/** More books than this in one request gets HTTP 400. */
+export const MAX_BOOKS_IN_REQUEST = 6000;
+/** Above these counts the library is trimmed (most recent kept), not rejected. */
+export const MAX_READ_BOOKS = 1500;
+export const MAX_TO_READ_BOOKS = 300;
+/** Over-long strings are cut silently. */
+export const MAX_REVIEW_CHARS = 300;
+export const MAX_TITLE_CHARS = 200;
+export const MAX_AUTHOR_CHARS = 120;
+export const MAX_GENRE_CHARS = 40;
+export const MAX_GENRES_PER_BOOK = 2;
+/** A longer recommendation request gets HTTP 400. */
+export const MAX_PROMPT_CHARS = 300;
+/** Books sent for one year summary. */
+export const MAX_YEAR_BOOKS = 200;
+/** Budget for the formatted library text, about 50k tokens. */
+export const MAX_LIBRARY_CHARS = 200_000;

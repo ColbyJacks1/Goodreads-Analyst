@@ -13,7 +13,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 - **📊 Reading Statistics** — Beautiful visualizations of your reading habits, genre distribution, rating patterns, and reading timeline
 - **🔥 AI Literary Roast** — A playful, personalized roast of your reading choices
 - **🧠 Reader Profile** — AI-inferred personality analysis (Myers-Briggs, Big Five) based on what you read
-- **📖 Smart Recommendations** — Tell the AI what you're in the mood for and get personalized suggestions
+- **📖 Smart Recommendations** — Tell the AI what you're in the mood for and get personalized suggestions. Every pick is checked against your library and looked up on Open Library, so you never get a book you already have or one that does not exist
 - **📅 Year in Review** — Detailed breakdown of any year, with AI-generated theme analysis
 - **🎯 Demo Mode** — Try with sample data if you don't have Goodreads
 
@@ -21,7 +21,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 
 | Layer | Technology |
 |-------|------------|
-| Framework | Next.js 15 (App Router) |
+| Framework | Next.js 16 (App Router) |
 | Language | TypeScript |
 | Styling | Tailwind CSS + shadcn/ui |
 | Charts | Recharts |
@@ -34,7 +34,7 @@ Upload your Goodreads export and get AI-powered insights, personalized book reco
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22 or newer
 - A Google Gemini API key ([get one free](https://aistudio.google.com/app/apikey))
 
 ### Local Development
@@ -56,6 +56,32 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000)
 
+### Testing without an API key (mock mode)
+
+Mock mode returns canned demo answers instead of calling Gemini, so you can test the
+whole upload flow locally. It never runs in production.
+
+```bash
+AI_MOCK=1 npm run dev
+```
+
+To check the error screens, make one or more features fail with a rate-limit error:
+
+```bash
+AI_MOCK=1 AI_MOCK_FAIL=quick,deep,recommend,year npm run dev
+```
+
+### Choosing the Gemini model
+
+The app tries `gemini-helium` first and falls back to `gemini-3.5-flash-lite`.
+Set `GEMINI_MODEL` to override it, as one id or a comma-separated list tried in order.
+
+### Tests
+
+```bash
+npm test
+```
+
 ### Getting Your Goodreads Data
 
 1. Log into [Goodreads](https://www.goodreads.com)
@@ -67,7 +93,8 @@ Open [http://localhost:3000](http://localhost:3000)
 
 Your data stays private:
 - **Book data** is stored locally in your browser (localStorage)
-- **AI analysis** sends book titles/ratings to Google Gemini to generate insights
+- **AI analysis** sends titles, authors, ratings, dates and review text (shortened) to Google Gemini to generate insights
+- **Free tier note:** the app uses Gemini's free API tier, and Google may use data sent through its free API to improve its products
 - **No server storage** — we don't keep your library
 
 ## 📁 Project Structure

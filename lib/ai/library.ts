@@ -1,0 +1,335 @@
+// The slim book shape sent to the AI routes, and the server-side code that
+// caps it and turns it into prompt text.
+//
+// toPromptBooks runs in the browser. Everything else runs on the server.
+// libraryBlock must give exactly the same text for the same library on every
+// call, whatever the feature, so Gemini's prompt cache can match it.
+
+import { z } from 'zod';
+import type { Book } from '../types';
+import { formatGenreName } from '../genre-normalizer';
+import {
+  MAX_AUTHOR_CHARS, MAX_GENRE_CHARS, MAX_GENRES_PER_BOOK, MAX_LIBRARY_CHARS,
+  MAX_READ_BOOKS, MAX_REVIEW_CHARS, MAX_TITLE_CHARS, MAX_TO_READ_BOOKS, MAX_YEAR_BOOKS,
+} from './limits';
+import type { LibraryMeta } from './schemas';
+
+export interface PromptBook {
+  title: string;
+  author: string;
+  shelf: 'read' | 'to-read';
+  rating: number | null;
+  dateRead: string | null;
+  dateAdded: string | null;
+  genres: string[];
+  review: string | null;
+}
+
+function cut(value: string, max: number): string {
+  return value.length > max ? value.slice(0, max).trimEnd() : value;
+}
+
+// ---------- Browser ----------
+
+/** Keep read and to-read books only, with just the fields the prompts use. */
+export function toPromptBooks(books: Book[]): PromptBook[] {
+  const out: PromptBook[] = [];
+  for (const book of books) {
+    if (book.exclusiveShelf !== 'read' && book.exclusiveShelf !== 'to-read') continue;
+    out.push({
+      title: cut(book.title ?? '', MAX_TITLE_CHARS),
+      author: cut(book.author ?? '', MAX_AUTHOR_CHARS),
+      shelf: book.exclusiveShelf,
+      rating: book.myRating ?? null,
+      dateRead: book.dateRead ?? null,
+      dateAdded: book.dateAdded ?? null,
+      genres: (book.genres ?? []).slice(0, MAX_GENRES_PER_BOOK),
+      review: book.myReview ? cut(reviewText(book.myReview), MAX_REVIEW_CHARS) || null : null,
+    });
+  }
+  return out;
+}
+
+// ---------- Server: validation ----------
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const dateField = z.string().regex(YMD).nullable().optional().catch(null).transform(v => v ?? null);
+
+/** Lenient: bad optional fields become null; a book without title or author is dropped. */
+const promptBookSchema = z.object({
+  title: z.string().transform(v => cut(clean(v), MAX_TITLE_CHARS)).pipe(z.string().min(1)),
+  author: z.string().transform(v => cut(clean(v), MAX_AUTHOR_CHARS)).pipe(z.string().min(1)),
+  shelf: z.enum(['read', 'to-read']),
+  rating: z.number().int().min(1).max(5).nullable().optional().catch(null).transform(v => v ?? null),
+  dateRead: dateField,
+  dateAdded: dateField,
+  genres: z.array(z.string()).optional().catch([]).transform(list =>
+    (list ?? [])
+      .map(g => cut(clean(g), MAX_GENRE_CHARS))
+      .filter(Boolean)
+      .slice(0, MAX_GENRES_PER_BOOK)),
+  review: z.string().nullable().optional().catch(null).transform(v => {
+    if (!v) return null;
+    const c = cut(reviewText(v), MAX_REVIEW_CHARS);
+    return c || null;
+  }),
+});
+
+/** Strip newlines, pipes and control characters, collapse spaces. */
+export function clean(value: string): string {
+  return value
+    .replace(/[\u0000-\u001f\u007f|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&lt;': '<', '&gt;': '>', '&nbsp;': ' ' };
+
+/**
+ * Review text as plain words. Goodreads exports reviews with HTML line
+ * breaks (<br/>), which would waste the review budget.
+ */
+export function reviewText(value: string): string {
+  return clean(
+    value
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/?[a-z][^>]*>/gi, '')
+      .replace(/&(?:amp|quot|#39|apos|lt|gt|nbsp);/g, m => ENTITIES[m]),
+  );
+}
+
+/** Validate untrusted input. Entries that are not usable books are dropped. */
+export function validateBooks(input: unknown[]): PromptBook[] {
+  const out: PromptBook[] = [];
+  for (const item of input) {
+    const parsed = promptBookSchema.safeParse(item);
+    if (parsed.success) out.push(parsed.data);
+  }
+  return out;
+}
+
+// ---------- Server: ordering and caps ----------
+
+function recencyKey(book: PromptBook): string {
+  return book.shelf === 'read' ? (book.dateRead || book.dateAdded || '') : (book.dateAdded || '');
+}
+
+/** Newest first; ties broken by title and author so the order is stable. */
+function byNewest(a: PromptBook, b: PromptBook): number {
+  const ka = recencyKey(a);
+  const kb = recencyKey(b);
+  if (ka !== kb) return ka < kb ? 1 : -1;
+  if (a.title !== b.title) return a.title < b.title ? -1 : 1;
+  return a.author < b.author ? -1 : a.author > b.author ? 1 : 0;
+}
+
+export interface CappedLibrary {
+  books: PromptBook[];
+  meta: LibraryMeta;
+}
+
+/**
+ * Validate, keep the most recent books, then fit the text budget by dropping
+ * reviews from the oldest books, then to-read books, then the oldest read books.
+ * Returned books are in prompt order: read newest first, then to-read newest first.
+ */
+export function capLibrary(input: unknown[], maxChars: number = MAX_LIBRARY_CHARS): CappedLibrary {
+  const valid = validateBooks(input);
+  const read = valid.filter(b => b.shelf === 'read').sort(byNewest);
+  const toRead = valid.filter(b => b.shelf === 'to-read').sort(byNewest);
+  const readTotal = read.length;
+  const toReadTotal = toRead.length;
+
+  let keptRead = read.slice(0, MAX_READ_BOOKS);
+  let keptToRead = toRead.slice(0, MAX_TO_READ_BOOKS);
+  let reviewsDropped = 0;
+
+  // Line lengths, so we can trim without reformatting everything each step.
+  const lineLength = (b: PromptBook) => formatBookLine(b).length + 1;
+  let total = HEADER.length + 1 + [...keptRead, ...keptToRead].reduce((sum, b) => sum + lineLength(b), 0);
+
+  if (total > maxChars) {
+    // 1. Drop reviews, oldest books first (read books, then to-read).
+    const oldestFirst = [...[...keptRead].reverse(), ...[...keptToRead].reverse()];
+    const withoutReview = new Map<PromptBook, PromptBook>();
+    for (const book of oldestFirst) {
+      if (total <= maxChars) break;
+      if (!book.review) continue;
+      const stripped = { ...book, review: null };
+      total -= lineLength(book) - lineLength(stripped);
+      withoutReview.set(book, stripped);
+      reviewsDropped++;
+    }
+    keptRead = keptRead.map(b => withoutReview.get(b) ?? b);
+    keptToRead = keptToRead.map(b => withoutReview.get(b) ?? b);
+
+    // 2. Drop to-read books, oldest first.
+    while (total > maxChars && keptToRead.length > 0) {
+      total -= lineLength(keptToRead[keptToRead.length - 1]);
+      keptToRead = keptToRead.slice(0, -1);
+    }
+
+    // 3. Drop the oldest read books.
+    while (total > maxChars && keptRead.length > 0) {
+      total -= lineLength(keptRead[keptRead.length - 1]);
+      keptRead = keptRead.slice(0, -1);
+    }
+  }
+
+  return {
+    books: [...keptRead, ...keptToRead],
+    meta: {
+      readUsed: keptRead.length,
+      readTotal,
+      toReadUsed: keptToRead.length,
+      toReadTotal,
+      reviewsDropped,
+    },
+  };
+}
+
+// ---------- Server: prompt text ----------
+
+const HEADER = 'Each line: SHELF | month read | your rating | title | author | genres | your review. Empty parts are left out.';
+
+function ratingText(rating: number | null): string {
+  return rating ? `${rating}/5` : '';
+}
+
+function genreText(genres: string[]): string {
+  return genres.map(g => formatGenreName(g)).join(', ');
+}
+
+function formatBookLine(book: PromptBook): string {
+  const parts = [
+    book.shelf === 'read' ? 'READ' : 'TO-READ',
+    book.shelf === 'read' && book.dateRead ? book.dateRead.slice(0, 7) : '',
+    ratingText(book.rating),
+    clean(book.title),
+    clean(book.author),
+    genreText(book.genres),
+    book.review ? `"${clean(book.review)}"` : '',
+  ];
+  return parts.filter(Boolean).join(' | ');
+}
+
+/** One line per book: read books newest first, then to-read books. */
+export function formatLibrary(books: PromptBook[]): string {
+  const read = books.filter(b => b.shelf === 'read').sort(byNewest);
+  const toRead = books.filter(b => b.shelf === 'to-read').sort(byNewest);
+  return [HEADER, ...read.map(formatBookLine), ...toRead.map(formatBookLine)].join('\n');
+}
+
+const SERIES_SUFFIX = /\(([^()]+?),?\s*#\s*\d+(?:\.\d+)?(?:-\d+)?\)\s*$/;
+
+/** Series name from a Goodreads title suffix such as "(The Kingkiller Chronicle, #1)". */
+export function seriesName(title: string): string | null {
+  const match = SERIES_SUFFIX.exec(title);
+  return match ? match[1].trim() : null;
+}
+
+function countBy<T>(items: T[], key: (item: T) => string | null): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const k = key(item);
+    if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}
+
+/** Series the reader has started, from the titles of books they have read. */
+export function startedSeries(books: PromptBook[]): string[] {
+  const names = new Set<string>();
+  for (const book of books) {
+    if (book.shelf !== 'read') continue;
+    const name = seriesName(book.title);
+    if (name) names.add(name);
+  }
+  return [...names].sort();
+}
+
+/** Numbers computed in code, so the model does not have to count. */
+export function libraryFacts(books: PromptBook[]): string {
+  const read = books.filter(b => b.shelf === 'read');
+  const toRead = books.filter(b => b.shelf === 'to-read');
+  const rated = read.filter(b => b.rating);
+  const avg = rated.length ? rated.reduce((s, b) => s + (b.rating ?? 0), 0) / rated.length : 0;
+
+  const lines: string[] = ['LIBRARY FACTS (computed exactly; use these numbers instead of counting)'];
+  lines.push(`Books read: ${read.length}. Books on the to-read shelf: ${toRead.length}.`);
+  if (rated.length) {
+    const stars = [5, 4, 3, 2, 1].map(n => `${n} stars: ${rated.filter(b => b.rating === n).length}`).join(', ');
+    lines.push(`Average rating: ${avg.toFixed(2)} from ${rated.length} rated books (${stars}).`);
+  } else {
+    lines.push('No rated books.');
+  }
+
+  const years = read.map(b => (b.dateRead ? Number(b.dateRead.slice(0, 4)) : null)).filter((y): y is number => y !== null);
+  if (years.length) {
+    const maxYear = Math.max(...years);
+    const minYear = Math.max(Math.min(...years), maxYear - 9);
+    const perYear: string[] = [];
+    for (let y = maxYear; y >= minYear; y--) {
+      perYear.push(`${y}: ${years.filter(v => v === y).length}`);
+    }
+    lines.push(`Books read per year: ${perYear.join(', ')}.`);
+  }
+
+  const authors = countBy(read, b => b.author).slice(0, 10);
+  if (authors.length) {
+    lines.push(`Most read authors: ${authors.map(([a, n]) => `${a} (${n})`).join(', ')}.`);
+  }
+
+  const genres = countBy(read.flatMap(b => b.genres.map(g => ({ g }))), x => formatGenreName(x.g)).slice(0, 8);
+  if (genres.length) {
+    lines.push(`Most common genres among read books: ${genres.map(([g, n]) => `${g} (${n})`).join(', ')}.`);
+  }
+
+  lines.push(`Books with your review: ${books.filter(b => b.review).length}.`);
+
+  const series = startedSeries(books);
+  lines.push(series.length ? `Series already started: ${series.join('; ')}.` : 'Series already started: none found.');
+  return lines.join('\n');
+}
+
+/** Facts block followed by the book list. Identical text for the same library. */
+export function libraryBlock(books: PromptBook[]): string {
+  return `${libraryFacts(books)}\n\nYOUR BOOKS\n${formatLibrary(books)}`;
+}
+
+// ---------- Server: year summary ----------
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Books read in one year, capped, in date order. */
+export function yearBooks(input: unknown[], year: number): PromptBook[] {
+  const prefix = `${year}-`;
+  const inYear = validateBooks(input)
+    .filter(b => b.shelf === 'read' && b.dateRead?.startsWith(prefix));
+  const byDate = (a: PromptBook, b: PromptBook) =>
+    (a.dateRead! < b.dateRead! ? -1 : a.dateRead! > b.dateRead! ? 1 : a.title < b.title ? -1 : 1);
+  if (inYear.length <= MAX_YEAR_BOOKS) return inYear.sort(byDate);
+  // Keep the books with a rating or review first, then restore date order.
+  const scored = [...inYear].sort((a, b) => {
+    const sa = (a.rating ? 1 : 0) + (a.review ? 1 : 0);
+    const sb = (b.rating ? 1 : 0) + (b.review ? 1 : 0);
+    return (sb - sa) || byDate(a, b);
+  });
+  return scored.slice(0, MAX_YEAR_BOOKS).sort(byDate);
+}
+
+/** One line per book, starting with the month: `Mar | Title | Author | 4/5 | genres | "review"`. */
+export function yearBlock(books: PromptBook[], year: number): string {
+  const lines = books.map(b => {
+    const month = MONTHS[Number(b.dateRead!.slice(5, 7)) - 1] ?? '';
+    return [
+      month, clean(b.title), clean(b.author), ratingText(b.rating), genreText(b.genres),
+      b.review ? `"${clean(b.review)}"` : '',
+    ].filter(Boolean).join(' | ');
+  });
+  return [
+    `BOOKS YOU READ IN ${year} (${books.length} books, in the order you finished them)`,
+    'Each line: month | title | author | your rating | genres | your review. Empty parts are left out.',
+    ...lines,
+  ].join('\n');
+}

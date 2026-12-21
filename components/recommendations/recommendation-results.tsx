@@ -35,7 +35,7 @@ export function RecommendationResults({
       {prompt && (
         <div className="p-4 bg-primary/10 rounded-lg border border-primary/20">
           <p className="text-base text-foreground">
-            Showing recommendations for: <span className="font-semibold">"{prompt}"</span>
+            Showing recommendations for: <span className="font-semibold">&quot;{prompt}&quot;</span>
           </p>
         </div>
       )}

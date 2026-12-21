@@ -1,23 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { X, Upload, Sparkles } from 'lucide-react';
 import Link from 'next/link';
-import { isDemoMode, clearDemoData } from '@/lib/storage';
+import { clearDemoData } from '@/lib/storage';
+import { useIsDemoMode } from '@/lib/storage-hooks';
 
 export function DemoBanner() {
-  const [isDemo, setIsDemo] = useState(false);
+  const isDemo = useIsDemoMode();
   const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    setIsDemo(isDemoMode());
-  }, []);
 
   if (!isDemo || dismissed) return null;
 
+  // The Link goes home. Clearing storage updates every page that reads it.
   const handleExit = () => {
     clearDemoData();
-    window.location.href = '/';
   };
 
   return (
@@ -56,22 +53,3 @@ export function DemoBanner() {
     </div>
   );
 }
-
-// Compact badge version for tighter spaces
-export function DemoBadge() {
-  const [isDemo, setIsDemo] = useState(false);
-
-  useEffect(() => {
-    setIsDemo(isDemoMode());
-  }, []);
-
-  if (!isDemo) return null;
-
-  return (
-    <div className="inline-flex items-center gap-1.5 px-2 py-1 bg-primary/10 rounded-full text-xs font-medium text-primary">
-      <Sparkles className="w-3 h-3" />
-      Demo
-    </div>
-  );
-}
-
