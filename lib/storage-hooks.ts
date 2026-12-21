@@ -4,11 +4,11 @@
 // Snapshots must be primitives (booleans or strings), or React would loop.
 
 import { useMemo, useSyncExternalStore } from 'react';
-import type { Book, DismissedBook } from './types';
+import type { Book, DismissedBook, ReadingSession } from './types';
 import type { FullAnalysis } from './ai/schemas';
 import {
   subscribe, hasBooks, isDemoMode, isRoastSeen, readRawBooks, readRawAnalysis, parseBooks, parseAnalysis,
-  readRawDismissed, parseDismissed,
+  readRawDismissed, parseDismissed, readRawSessions, parseSessions,
 } from './storage';
 
 const serverFalse = () => false;
@@ -45,4 +45,10 @@ export function useStoredAnalysis(): FullAnalysis | null {
 export function useDismissed(): DismissedBook[] {
   const raw = useSyncExternalStore(subscribe, readRawDismissed, serverNull);
   return useMemo(() => parseDismissed(raw), [raw]);
+}
+
+/** Reading sessions from a Readwise import or the demo. Empty for Goodreads uploads. */
+export function useStoredSessions(): ReadingSession[] {
+  const raw = useSyncExternalStore(subscribe, readRawSessions, serverNull);
+  return useMemo(() => parseSessions(raw), [raw]);
 }

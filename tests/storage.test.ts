@@ -3,7 +3,10 @@ import { installMemoryStorage, loadFixtureBooks } from './helpers';
 import {
   saveBooks, slimBook, getBooks, MAX_STORED_REVIEW_CHARS, saveYearSummary, getYearSummaries, getYearSummary, loadDemoData,
   clearBooks, clearDemoData, isDemoMode, hasBooks, subscribe, getAnalysis, clearAnalysis, mergeAnalysis,
+  saveSessions, getSessions, encodeSessions, parseSessions,
 } from '@/lib/storage';
+import { DEMO_SESSIONS } from '@/lib/demo-sessions';
+import type { ReadingSession } from '@/lib/types';
 import { DEMO_YEAR, DEMO_YEAR_SUMMARY, DEMO_ANALYSIS } from '@/lib/demo-data';
 import { STORAGE_KEYS } from '@/lib/types';
 
@@ -135,5 +138,75 @@ describe('dismissed picks', () => {
     storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
     storage.clearDemoData();
     expect(storage.getDismissed()).toEqual([]);
+  });
+});
+
+describe('reading sessions', () => {
+  beforeEach(() => {
+    installMemoryStorage();
+  });
+
+  const session = (i: number): ReadingSession => ({
+    bookId: String(i % 3), startedAt: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(), seconds: 600 + i,
+    localDate: `2026-01-${String(1 + (i % 28)).padStart(2, '0')}`, hour: i % 24, weekday: i % 7,
+    pctStart: 0.1234567, pctEnd: null, device: 'phone',
+  });
+
+  it('round-trips through the compact format', () => {
+    const list = [session(2), session(1)];
+    saveSessions(list);
+    const back = getSessions();
+    expect(back).toHaveLength(2);
+    // Oldest first, positions rounded to 3 places
+    expect(back[0]).toEqual({ ...session(1), pctStart: 0.123 });
+  });
+
+  it('skips broken rows', () => {
+    expect(parseSessions('not json')).toEqual([]);
+    expect(parseSessions('{"a":1}')).toEqual([]);
+    const good = JSON.parse(encodeSessions([session(1)]));
+    expect(parseSessions(JSON.stringify([...good, [1, 2], 'x', null]))).toHaveLength(1);
+  });
+
+  it('drops the oldest sessions when storage is full', () => {
+    const storage = installMemoryStorage();
+    const real = storage.setItem.bind(storage);
+    storage.setItem = (key: string, value: string) => {
+      if (key === STORAGE_KEYS.SESSIONS && value.length > 3000) {
+        throw new DOMException('full', 'QuotaExceededError');
+      }
+      real(key, value);
+    };
+    const list = Array.from({ length: 100 }, (_, i) => session(i));
+    const result = saveSessions(list);
+    expect(result.ok).toBe(true);
+    const kept = getSessions();
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.length).toBeLessThan(100);
+    // The newest one is always kept
+    expect(kept[kept.length - 1].startedAt).toBe(session(99).startedAt);
+  });
+
+  it('clears sessions on a new upload, clearBooks and clearDemoData, but not on a genre save', () => {
+    const books = loadFixtureBooks();
+    saveBooks(books);
+    saveSessions([session(1)]);
+    saveBooks(books, false, false);
+    expect(getSessions()).toHaveLength(1);
+    saveBooks(books);
+    expect(getSessions()).toHaveLength(0);
+    saveSessions([session(1)]);
+    clearBooks();
+    expect(getSessions()).toHaveLength(0);
+    loadDemoData();
+    expect(getSessions()).toHaveLength(DEMO_SESSIONS.length);
+    clearDemoData();
+    expect(getSessions()).toHaveLength(0);
+  });
+
+  it('has believable demo sessions', () => {
+    expect(DEMO_SESSIONS.length).toBeGreaterThan(100);
+    expect(DEMO_SESSIONS.length).toBeLessThan(250);
+    expect(DEMO_SESSIONS.every(s => s.seconds > 0 && s.localDate.startsWith('202'))).toBe(true);
   });
 });

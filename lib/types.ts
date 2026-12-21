@@ -137,6 +137,8 @@ export const STORAGE_KEYS = {
   ROAST_SEEN: 'goodreads-analyzer-roast-seen',
   /** Picks the user marked "Already read it" or "Not for me". */
   DISMISSED: 'goodreads-analyzer-dismissed-picks',
+  /** Reading sessions imported from Readwise Books. */
+  SESSIONS: 'goodreads-analyzer-sessions',
 } as const;
 
 export type DismissReason = 'read' | 'not_for_me';
