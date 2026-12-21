@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import type { YearStats, YearSummaryData } from '@/lib/types';
 import { formatDuration, formatDurationShort, timeOfDayTakeaway, type SessionStats } from '@/lib/sessions';
@@ -29,6 +30,37 @@ interface YearStatsDisplayProps {
 
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+/** The device most sessions were on, "A mix" when two are close, or null. */
+function mainDevice(stats: SessionStats): string | null {
+  const [first, second] = stats.devices;
+  if (!first) return null;
+  if (second && second.count >= first.count * 0.8) return 'A mix';
+  return first.device === 'other' ? null : first.label;
+}
+
+/** "Wed" where the tiles are narrow, "Wednesday" where it fits. */
+function WeekdayName({ name }: { name: string }) {
+  return (
+    <>
+      <span className="md:hidden">{name.slice(0, 3)}</span>
+      <span className="hidden md:inline">{name}</span>
+    </>
+  );
+}
+
+/** Tiles for the "Time spent reading" band. Facts that are not known are left out. */
+function timeTiles(stats: SessionStats): { label: string; value: ReactNode }[] {
+  const device = mainDevice(stats);
+  return [
+    { label: 'Sessions', value: stats.sessionCount.toLocaleString() },
+    { label: 'Reading days', value: stats.readingDays.toLocaleString() },
+    { label: 'Per session', value: formatDurationShort(stats.averageSessionSeconds) },
+    ...(stats.longestStreak && stats.longestStreak.days > 1 ? [{ label: 'Longest streak', value: plural(stats.longestStreak.days, 'day') }] : []),
+    ...(stats.topWeekday ? [{ label: 'Biggest day', value: <WeekdayName name={stats.topWeekday} /> }] : []),
+    ...(device ? [{ label: 'Mostly on', value: device }] : []),
+  ];
 }
 
 function BookChips({ titles }: { titles: string[] }) {
@@ -119,12 +151,15 @@ export function YearStatsDisplay({
           sub={timeOfDayTakeaway(sessionStats)?.line}
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <MiniStat label="Sessions" value={sessionStats.sessionCount.toLocaleString()} />
-            <MiniStat label="Reading days" value={sessionStats.readingDays.toLocaleString()} />
-            <MiniStat label="Per session" value={formatDurationShort(sessionStats.averageSessionSeconds)} />
-            {sessionStats.longestStreak && sessionStats.longestStreak.days > 1 && (
-              <MiniStat label="Longest streak" value={plural(sessionStats.longestStreak.days, 'day')} className="col-span-2 sm:col-span-1" />
-            )}
+            {timeTiles(sessionStats).map((tile, i, all) => (
+              <MiniStat
+                key={tile.label}
+                label={tile.label}
+                value={tile.value}
+                // An odd last tile fills the row on phones.
+                className={all.length % 2 === 1 && i === all.length - 1 ? 'col-span-2 sm:col-span-1' : undefined}
+              />
+            ))}
           </div>
         </StorySection>
       )}
