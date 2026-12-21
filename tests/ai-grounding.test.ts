@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   normalizeTitle, authorKey, buildLibraryIndex, isInLibrary,
-  verifyPicks, groundRecommendations, type Pick, type Verified,
+  verifyPicks, groundRecommendations, hasSelfTalk, type Pick, type Verified,
 } from '@/lib/ai/grounding';
 import { toPromptBooks } from '@/lib/ai/library';
 import { loadFixtureBooks } from './helpers';
@@ -153,5 +153,33 @@ describe('verifyPicks', () => {
       new URL(url).searchParams.has('q') ? json({ docs: [{}] }) : json({ docs: [] });
     const [result] = await verifyPicks([{ title: 'X', author: 'Y' }], { fetchImpl });
     expect(result).toEqual({ status: 'found', coverUrl: undefined });
+  });
+});
+
+describe('hasSelfTalk', () => {
+  const pick = (whyThisBook: string, title = 'The Martian') => ({ title, author: 'Andy Weir', whyThisBook });
+
+  it('catches the model thinking out loud', () => {
+    expect(hasSelfTalk(pick('You loved Project Hail Mary. Wait, let me double-check the author rule: prefer new authors.'))).toBe(true);
+    expect(hasSelfTalk(pick('Big survival energy. Let\'s pick Recursion instead\u2014Wait, no, Dark Matter.'))).toBe(true);
+    expect(hasSelfTalk(pick('Hmm, maybe something lighter fits better.'))).toBe(true);
+  });
+
+  it('leaves normal picks alone', () => {
+    expect(hasSelfTalk(pick('It shares the quiet ache of Never Let Me Go.'))).toBe(false);
+    expect(hasSelfTalk(pick('You will not want to wait for the sequel.'))).toBe(false);
+    expect(hasSelfTalk(pick('A cozy mystery that breaks the golden rule of the genre.'))).toBe(false);
+    expect(hasSelfTalk(pick('A sharp, funny read.', 'Wait, What?'))).toBe(false);
+  });
+
+  it('drops those picks during grounding', async () => {
+    const library = toPromptBooks(loadFixtureBooks());
+    const picks = [
+      pick('Wait, let me double-check the author rule.', 'Leaky Pick'),
+      pick('A clean reason.', 'Clean Pick'),
+    ];
+    const verify = async (p: Pick[]): Promise<Verified[]> => p.map(() => ({ status: 'found' as const }));
+    const result = await groundRecommendations(picks, library, { verify });
+    expect(result.map(r => r.title)).toEqual(['Clean Pick']);
   });
 });

@@ -35,5 +35,5 @@ export const MAX_NOTE_CHARS = 500;
 export const MAX_PREVIOUS_CHARS = 8000;
 /** Books picked in code for a rewrite to build on instead. */
 export const REWRITE_EVIDENCE_BOOKS = 15;
-/** Books the last version leaned on, listed at most. */
-export const MAX_CITED_BOOKS = 25;
+/** Books the last version named most, listed for the model to move away from. */
+export const MAX_CITED_BOOKS = 10;

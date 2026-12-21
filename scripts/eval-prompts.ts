@@ -31,6 +31,7 @@ import { planRewrite, type RewritePlan } from '../lib/ai/rewrite';
 import type { ExcludedBook } from '../lib/ai/exclude';
 import { generateJson, modelList, type Feature } from '../lib/ai/gemini';
 import { groundRecommendations } from '../lib/ai/grounding';
+import { MAX_GROUNDED_PICKS } from '../lib/ai/limits';
 import {
   roast, picks, profile, insights, promptRecommendations, yearSummary, type AnalysisSection,
 } from '../lib/ai/schemas';
@@ -91,7 +92,7 @@ async function sectionOnce(section: AnalysisSection, books: PromptBook[], raw: P
     case 'picks': {
       const prompt = buildPicksPrompt(books, exclude, rewrite);
       const data = await generateJson({ feature: section, ...prompt, schema: picks });
-      const shown = await groundRecommendations(data.recommendations, validateBooks(raw), { exclude });
+      const shown = await groundRecommendations(data.recommendations, validateBooks(raw), { exclude, want: MAX_GROUNDED_PICKS });
       return { prompt, output: { ...data, modelPicks: data.recommendations.map(r => `${r.title} by ${r.author}`), recommendations: shown } as unknown };
     }
     case 'profile': {
@@ -139,7 +140,7 @@ async function runFeature(feature: Feature, books: Book[]) {
       prompt = buildRecommendPrompt(capped, request);
       run = async () => {
         const data = await generateJson({ feature, ...prompt, schema: promptRecommendations });
-        const shown = await groundRecommendations(data.recommendations, validateBooks(raw));
+        const shown = await groundRecommendations(data.recommendations, validateBooks(raw), { want: MAX_GROUNDED_PICKS });
         return { request, modelPicks: data.recommendations.map(r => `${r.title} by ${r.author}`), recommendations: shown };
       };
       break;

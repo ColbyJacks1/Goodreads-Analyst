@@ -37,6 +37,22 @@ describe('rewrite helpers', () => {
     expect(citedBooks(books, '')).toEqual([]);
   });
 
+  it('lists the most mentioned books first', () => {
+    const titles = citedBooks(books, 'Piranesi once. Dune, Dune and more Dune.').map(b => b.title);
+    expect(titles).toEqual(['Dune (Dune, #1)', 'Piranesi']);
+  });
+
+  it('still finds enough evidence when the last version named almost every book', () => {
+    const small = books.filter(b => b.shelf !== 'to-read').slice(0, 20);
+    const named = small.map(b => shortTitle(b.title)).join('. ');
+    const profile = DEMO_ANALYSIS.profile!;
+    const previous = { ...profile, demographics: { ...profile.demographics, ageLifeStage: named } };
+    const plan = planRewrite('profile', { previous }, small, seeded())!;
+    expect(plan.cited).toHaveLength(10);
+    expect(plan.evidence).toHaveLength(Math.min(REWRITE_EVIDENCE_BOOKS, small.length - plan.cited.length));
+    expect(plan.evidence.some(e => plan.cited.includes(e))).toBe(false);
+  });
+
   it('picks evidence books the last version did not use, never from to-read', () => {
     const avoid = citedBooks(books, stringLeaves(roast).join('\n'));
     const picked = pickEvidence(books, avoid, REWRITE_EVIDENCE_BOOKS, seeded());

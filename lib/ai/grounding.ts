@@ -139,6 +139,25 @@ export async function verifyPicks(picks: Pick[], options: VerifyOptions = {}): P
   return results;
 }
 
+// ---------- Leaked reasoning ----------
+
+// Now and then the model argues with itself inside a pick ("Wait, let me
+// double-check the author rule..."). Those picks are dropped, not shown.
+const SELF_TALK = [
+  // "Wait," or "Hmm." opening a sentence. A title like "Wait Till Next Year" does not match.
+  /(^|[.!?]\s+|[\u2013\u2014]\s*)(wait|hmm)[,.!\u2013\u2014]/i,
+  // Not plain "let me", which would catch Never Let Me Go.
+  /\blet me (double-?check|check|think|reconsider|rethink|pick|swap|try)\b/i,
+  /\bdouble-check\b/i,
+  /\bthe (author|title|series|library|exclude|pick) rule\b/i,
+];
+
+/** True when a pick's own text, not its title or author, reads like the model thinking out loud. */
+export function hasSelfTalk(pick: Pick): boolean {
+  return Object.entries(pick).some(([key, v]) =>
+    key !== 'title' && key !== 'author' && typeof v === 'string' && SELF_TALK.some(re => re.test(v)));
+}
+
 // ---------- Putting it together ----------
 
 export interface GroundOptions {
@@ -161,7 +180,9 @@ export async function groundRecommendations<T extends Pick>(
   const seen = new Set<string>();
   const candidates: T[] = [];
   let inLibrary = 0;
+  let selfTalk = 0;
   for (const pick of picks) {
+    if (hasSelfTalk(pick)) { selfTalk++; continue; }
     if (isInLibrary(pick, index)) { inLibrary++; continue; }
     const name = seriesName(pick.title);
     if (name && series.has(plain(name))) { inLibrary++; continue; }
@@ -186,7 +207,8 @@ export async function groundRecommendations<T extends Pick>(
     event: 'grounding',
     picks: picks.length,
     inLibrary,
-    duplicates: picks.length - inLibrary - candidates.length,
+    selfTalk,
+    duplicates: picks.length - selfTalk - inLibrary - candidates.length,
     found: found.length,
     unknown: unknown.length,
     notFound: toVerify.length - found.length - unknown.length,

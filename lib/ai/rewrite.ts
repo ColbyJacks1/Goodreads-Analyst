@@ -14,7 +14,7 @@ import { SECTION_SCHEMAS, type AnalysisSection } from './schemas';
 export interface RewritePlan {
   /** The last version as plain text lines. Empty when it was missing or not valid. */
   previous: string;
-  /** "Title by Author" for library books the last version named. */
+  /** "Title by Author" for the library books the last version named most. */
   cited: string[];
   /** "Title by Author" for books to build on this time. */
   evidence: string[];
@@ -61,21 +61,27 @@ function bookName(book: PromptBook): string {
   return `${clean(book.title)} by ${clean(book.author)}`;
 }
 
-/** Library books whose title appears in the text. Titles under 4 letters are skipped to avoid false matches. */
+/**
+ * Library books whose title appears in the text, the most mentioned first.
+ * Titles under 4 letters are skipped to avoid false matches.
+ */
 export function citedBooks(books: PromptBook[], text: string): PromptBook[] {
   if (!text) return [];
   const haystack = text.toLowerCase();
-  const out: PromptBook[] = [];
+  const found: { book: PromptBook; mentions: number }[] = [];
   const seen = new Set<string>();
   for (const book of books) {
     const title = shortTitle(book.title).toLowerCase();
     if (title.length < 4 || seen.has(title)) continue;
-    if (new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(title)}($|[^\\p{L}\\p{N}])`, 'u').test(haystack)) {
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(title)}(?=$|[^\\p{L}\\p{N}])`, 'gu');
+    const mentions = haystack.match(pattern)?.length ?? 0;
+    if (mentions > 0) {
       seen.add(title);
-      out.push(book);
+      found.push({ book, mentions });
     }
   }
-  return out;
+  // Stable sort, so ties keep library order.
+  return found.sort((a, b) => b.mentions - a.mentions).map(f => f.book);
 }
 
 /**
@@ -133,10 +139,17 @@ export function planRewrite(
   const input = value as { previous?: unknown; note?: unknown };
   const previous = previousText(section, input.previous);
   const cited = citedBooks(books, previous);
+  const leanedOn = cited.slice(0, MAX_CITED_BOOKS);
+  // Build on books the last version never named. A small library can run out
+  // of those, so top up with books it named only in passing.
+  const evidence = pickEvidence(books, cited, REWRITE_EVIDENCE_BOOKS, random);
+  if (evidence.length < REWRITE_EVIDENCE_BOOKS) {
+    evidence.push(...pickEvidence(books, [...leanedOn, ...evidence], REWRITE_EVIDENCE_BOOKS - evidence.length, random));
+  }
   return {
     previous,
-    cited: cited.slice(0, MAX_CITED_BOOKS).map(bookName),
-    evidence: pickEvidence(books, cited, REWRITE_EVIDENCE_BOOKS, random).map(bookName),
+    cited: leanedOn.map(bookName),
+    evidence: evidence.map(bookName),
     note: readNote(input.note),
   };
 }
