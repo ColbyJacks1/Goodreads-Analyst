@@ -109,5 +109,15 @@ export const STORAGE_KEYS = {
   LAST_UPDATED: 'goodreads-analyzer-last-updated',
   /** 'true' once the user has opened About you after the roast arrived. */
   ROAST_SEEN: 'goodreads-analyzer-roast-seen',
+  /** Picks the user marked "Already read it" or "Not for me". */
+  DISMISSED: 'goodreads-analyzer-dismissed-picks',
 } as const;
+
+export type DismissReason = 'read' | 'not_for_me';
+
+export interface DismissedBook {
+  title: string;
+  author: string;
+  reason: DismissReason;
+}
 

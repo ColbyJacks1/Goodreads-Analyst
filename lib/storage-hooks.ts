@@ -4,10 +4,11 @@
 // Snapshots must be primitives (booleans or strings), or React would loop.
 
 import { useMemo, useSyncExternalStore } from 'react';
-import type { Book } from './types';
+import type { Book, DismissedBook } from './types';
 import type { FullAnalysis } from './ai/schemas';
 import {
   subscribe, hasBooks, isDemoMode, isRoastSeen, readRawBooks, readRawAnalysis, parseBooks, parseAnalysis,
+  readRawDismissed, parseDismissed,
 } from './storage';
 
 const serverFalse = () => false;
@@ -39,4 +40,9 @@ export function useStoredBooks(): Book[] {
 export function useStoredAnalysis(): FullAnalysis | null {
   const raw = useSyncExternalStore(subscribe, readRawAnalysis, serverNull);
   return useMemo(() => parseAnalysis(raw), [raw]);
+}
+
+export function useDismissed(): DismissedBook[] {
+  const raw = useSyncExternalStore(subscribe, readRawDismissed, serverNull);
+  return useMemo(() => parseDismissed(raw), [raw]);
 }

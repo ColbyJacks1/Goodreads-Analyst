@@ -108,3 +108,32 @@ describe('storage', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('dismissed picks', () => {
+  it('remembers, de-duplicates, filters and caps dismissed picks', async () => {
+    const storage = await import('@/lib/storage');
+    installMemoryStorage();
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.addDismissed({ title: 'circe', author: 'Madeline  Miller' }, 'not_for_me');
+    expect(storage.getDismissed()).toEqual([{ title: 'circe', author: 'Madeline  Miller', reason: 'not_for_me' }]);
+    const picks = [{ title: 'Circe', author: 'Madeline Miller' }, { title: 'Dune', author: 'Frank Herbert' }];
+    expect(storage.withoutDismissed(picks, storage.getDismissed()).map(p => p.title)).toEqual(['Dune']);
+    for (let i = 0; i < 250; i++) storage.addDismissed({ title: `Book ${i}`, author: 'A' }, 'not_for_me');
+    expect(storage.getDismissed()).toHaveLength(storage.MAX_DISMISSED);
+    expect(storage.dismissedForRequest()[0]).toEqual({ title: 'Book 50', author: 'A' });
+  });
+
+  it('is cleared with the library, the demo and a new upload', async () => {
+    const storage = await import('@/lib/storage');
+    installMemoryStorage();
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.clearBooks();
+    expect(storage.getDismissed()).toEqual([]);
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.saveBooks([]);
+    expect(storage.getDismissed()).toEqual([]);
+    storage.addDismissed({ title: 'Circe', author: 'Madeline Miller' }, 'read');
+    storage.clearDemoData();
+    expect(storage.getDismissed()).toEqual([]);
+  });
+});

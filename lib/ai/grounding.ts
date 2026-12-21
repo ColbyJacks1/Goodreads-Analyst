@@ -1,7 +1,7 @@
 // Checks the model's book picks before they reach the user.
 //
-// 1. Drop picks that are already in the library (read or to-read) or that
-//    belong to a series the user has started.
+// 1. Drop picks that are already in the library (read or to-read), that the
+//    user dismissed, or that belong to a series the user has started.
 // 2. Look each remaining pick up on Open Library. A pick with no match at all
 //    is most likely invented, so it is dropped. A failed lookup (timeout,
 //    rate limit, server error) is not evidence the book is fake, so the pick
@@ -143,6 +143,8 @@ export async function verifyPicks(picks: Pick[], options: VerifyOptions = {}): P
 
 export interface GroundOptions {
   want?: number;
+  /** Books the user dismissed. Treated like books already in the library. */
+  exclude?: Pick[];
   verify?: (picks: Pick[]) => Promise<Verified[]>;
 }
 
@@ -153,7 +155,7 @@ export async function groundRecommendations<T extends Pick>(
 ): Promise<(T & { coverUrl?: string })[]> {
   const want = options.want ?? 5;
   const verify = options.verify ?? (p => verifyPicks(p));
-  const index = buildLibraryIndex(library);
+  const index = buildLibraryIndex([...library, ...(options.exclude ?? [])]);
   const series = new Set(startedSeries(library).map(plain));
 
   const seen = new Set<string>();

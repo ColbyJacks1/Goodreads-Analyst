@@ -25,3 +25,7 @@ export const MAX_PROMPT_CHARS = 300;
 export const MAX_YEAR_BOOKS = 200;
 /** Budget for the formatted library text, about 50k tokens. */
 export const MAX_LIBRARY_CHARS = 200_000;
+/** Books the user dismissed ("Already read it", "Not for me") sent with a request, at most. */
+export const MAX_EXCLUDED_BOOKS = 200;
+/** Picks kept after grounding, so Find books has spares to swap in. */
+export const MAX_GROUNDED_PICKS = 8;

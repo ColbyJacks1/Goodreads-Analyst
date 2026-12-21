@@ -1,17 +1,20 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { RefreshCw } from 'lucide-react';
+import { track } from '@vercel/analytics';
 import { useCooldown } from '@/lib/use-cooldown';
-import { Sparkles, BookOpen, Loader2 } from 'lucide-react';
-import { useIsClient, useStoredBooks } from '@/lib/storage-hooks';
+import { useDismissed, useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
+import { dismissedForRequest, withoutDismissed } from '@/lib/storage';
+import { useAnalysisState, retrySection, startAnalysis } from '@/lib/background-analysis';
 import { postJson } from '@/lib/api-client';
 import { toPromptBooks } from '@/lib/ai/library';
-import { track } from '@vercel/analytics';
 import type { BookRecommendation, RecommendResponse } from '@/lib/types';
 import { PromptInput } from '@/components/recommendations/prompt-input';
-import { RecommendationResults } from '@/components/recommendations/recommendation-results';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { PickDeck, PickSkeletons } from '@/components/recommendations/pick-deck';
+import { Button } from '@/components/ui/button';
+import { Tile } from '@/components/ui/tile';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const COOLDOWN_SECONDS = 30;
@@ -20,122 +23,128 @@ export default function RecommendationsPage() {
   const router = useRouter();
   const isClient = useIsClient();
   const books = useStoredBooks();
-  const loading = !isClient || books.length === 0;
+  const analysis = useStoredAnalysis();
+  const state = useAnalysisState();
+  const dismissed = useDismissed();
   const [generating, setGenerating] = useState(false);
-  const [recommendations, setRecommendations] = useState<BookRecommendation[]>([]);
-  const [currentPrompt, setCurrentPrompt] = useState<string>('');
+  const [moodPicks, setMoodPicks] = useState<BookRecommendation[] | null>(null);
+  const [currentPrompt, setCurrentPrompt] = useState('');
   const [error, setError] = useState<string | null>(null);
-  
+
   const cooldown = useCooldown(COOLDOWN_SECONDS);
-  const cooldownRemaining = cooldown.remaining;
-  
+
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
-  
-  const handlePromptSubmit = useCallback(async (prompt: string) => {
-    if (books.length === 0) return;
-    
-    if (cooldown.remaining > 0) return;
+
+  const handlePromptSubmit = async (prompt: string) => {
+    if (books.length === 0 || cooldown.remaining > 0) return;
 
     cooldown.start();
     setGenerating(true);
     setError(null);
     setCurrentPrompt(prompt);
-    setRecommendations([]);
-    
+    setMoodPicks(null);
+
     try {
       const data = await postJson<Extract<RecommendResponse, { success: true }>>('/api/recommend', {
         books: toPromptBooks(books),
         prompt,
+        exclude: dismissedForRequest(),
       });
-      
-      setRecommendations(data.recommendations);
+      setMoodPicks(data.recommendations);
       track('recommendation_requested', { promptLength: prompt.length });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate recommendations');
     } finally {
       setGenerating(false);
     }
-  }, [books, cooldown]);
-  
-  if (loading) {
+  };
+
+  if (!isClient || books.length === 0) {
     return (
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <Skeleton className="h-10 w-64 mb-6" />
-        <Skeleton className="h-32 mb-6" />
-        <Skeleton className="h-[400px]" />
+      <div className="container mx-auto max-w-6xl px-4 py-8">
+        <Skeleton className="mb-6 h-12 w-72" />
+        <PickSkeletons />
       </div>
     );
   }
-  
+
+  const picked = withoutDismissed(analysis?.recommendations?.recommendations ?? [], dismissed);
+  const hasPicks = !!analysis?.recommendations;
+  const quick = state.quick;
+  const mood = moodPicks ? withoutDismissed(moodPicks, dismissed) : null;
+
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl overflow-x-hidden">
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2 flex items-center gap-3">
-          <BookOpen className="w-8 h-8 text-primary" />
-          Find Your Next Read
-        </h1>
-        <p className="text-muted-foreground">
-          Tell us what you&apos;re in the mood for and we&apos;ll suggest books based on your reading history
+    <div className="container mx-auto max-w-6xl px-4 py-8">
+      <header className="mb-10">
+        <h1 className="text-[32px] leading-tight font-extrabold md:text-5xl">Find your next book</h1>
+        <p className="mt-2 max-w-3xl text-lg text-ink-muted">
+          Every pick is checked against your {books.length.toLocaleString()} books and looked up on Open Library,
+          so it&apos;s real and it&apos;s new to you.
         </p>
-      </div>
-      
-      {/* Prompt Input */}
-      <Card className="mb-8">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-primary" />
-            What are you looking for?
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <PromptInput 
-            onSubmit={handlePromptSubmit} 
-            disabled={generating} 
-            cooldownRemaining={cooldownRemaining}
-          />
-        </CardContent>
-      </Card>
-      
-      {/* Error State */}
-      {error && (
-        <div className="mb-6 p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
-          <p className="text-destructive text-sm">{error}</p>
+      </header>
+
+      <section aria-labelledby="picked-heading">
+        <h2 id="picked-heading" className="mb-5 text-[28px] font-extrabold sm:text-[32px]">Picked for you</h2>
+        {hasPicks ? (
+          <PickDeck picks={picked} emptyText="You've seen all of these. Try a mood below." />
+        ) : quick.status === 'error' ? (
+          <Tile role="alert">
+            <p className="font-semibold text-destructive">{quick.error}</p>
+            <Button variant="outline" className="mt-3" onClick={() => retrySection('quick', books)}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Try again
+            </Button>
+          </Tile>
+        ) : quick.status === 'running' ? (
+          <div aria-busy="true">
+            <p className="mb-4 text-lg font-semibold" role="status">Your picks are on the way.</p>
+            <PickSkeletons />
+          </div>
+        ) : (
+          <Tile tone="sun">
+            <p className="text-lg">Your picks come with your roast.</p>
+            <Button className="mt-4" onClick={() => startAnalysis(books)}>Get my picks</Button>
+          </Tile>
+        )}
+
+        {analysis?.recommendations?.genreExpansion && (
+          <Tile className="mt-4">
+            <p className="eyebrow text-ink-muted">Try a new shelf</p>
+            <p className="mt-2 text-[16px] leading-relaxed">{analysis.recommendations.genreExpansion}</p>
+          </Tile>
+        )}
+      </section>
+
+      <section aria-labelledby="mood-heading" className="mt-14">
+        <Tile tone="lilac" className="p-6 sm:p-8">
+          <h2 id="mood-heading" className="mb-5 text-[28px] font-extrabold sm:text-[32px]">In the mood for something else?</h2>
+          <PromptInput onSubmit={handlePromptSubmit} disabled={generating} cooldownRemaining={cooldown.remaining} />
+        </Tile>
+
+        <div className="mt-6">
+          {error && (
+            <Tile role="alert" className="mb-4">
+              <p className="font-semibold text-destructive">{error}</p>
+            </Tile>
+          )}
+          {generating && (
+            <div aria-busy="true">
+              <p className="mb-4 text-lg font-semibold" role="status">Finding books for &ldquo;{currentPrompt}&rdquo;...</p>
+              <PickSkeletons />
+            </div>
+          )}
+          {!generating && mood && (
+            <>
+              <p className="mb-4 text-lg">
+                Picks for <span className="font-semibold">&ldquo;{currentPrompt}&rdquo;</span>
+              </p>
+              <PickDeck picks={mood} emptyText="You've seen all of these. Try another mood." />
+            </>
+          )}
         </div>
-      )}
-      
-      {/* Loading State */}
-      {generating && (
-        <div className="flex flex-col items-center justify-center py-16 text-center">
-          <Loader2 className="w-10 h-10 animate-spin text-primary mb-4" />
-          <p className="text-lg font-medium">Finding perfect books for you...</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Analyzing your reading history and preferences
-          </p>
-        </div>
-      )}
-      
-      {/* Results */}
-      {!generating && (
-        <RecommendationResults 
-          recommendations={recommendations} 
-          prompt={currentPrompt}
-        />
-      )}
-      
-      {/* Empty State */}
-      {!generating && recommendations.length === 0 && !currentPrompt && (
-        <div className="text-center py-16 text-muted-foreground">
-          <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-50" />
-          <p className="text-lg">Ready when you are!</p>
-          <p className="text-sm mt-1">
-            Select a quick option or type your own request above
-          </p>
-        </div>
-      )}
+      </section>
     </div>
   );
 }
-

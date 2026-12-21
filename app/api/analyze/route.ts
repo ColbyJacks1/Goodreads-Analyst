@@ -9,6 +9,8 @@ import { buildQuickPrompt, buildDeepPrompt } from '@/lib/ai/prompts';
 import { quickAnalysis, deepAnalysis, type AnalyzeResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
 import { readJsonBody, readBookArray } from '@/lib/ai/request';
+import { readExclude } from '@/lib/ai/exclude';
+import { MAX_GROUNDED_PICKS } from '@/lib/ai/limits';
 
 export const maxDuration = 60;
 
@@ -26,9 +28,13 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
     }
 
     if (section === 'quick') {
-      const { system, user } = buildQuickPrompt(books);
+      const exclude = readExclude(body.exclude);
+      const { system, user } = buildQuickPrompt(books, exclude);
       const data = await generateJson({ feature: 'quick', system, user, schema: quickAnalysis });
-      const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw));
+      const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw), {
+        exclude,
+        want: MAX_GROUNDED_PICKS,
+      });
       return NextResponse.json({ success: true, section, data: { ...data, recommendations }, meta });
     }
 

@@ -8,7 +8,8 @@ import { buildRecommendPrompt } from '@/lib/ai/prompts';
 import { promptRecommendations, type RecommendResponse } from '@/lib/ai/schemas';
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
 import { readJsonBody, readBookArray } from '@/lib/ai/request';
-import { MAX_PROMPT_CHARS } from '@/lib/ai/limits';
+import { readExclude } from '@/lib/ai/exclude';
+import { MAX_GROUNDED_PICKS, MAX_PROMPT_CHARS } from '@/lib/ai/limits';
 
 export const maxDuration = 60;
 
@@ -24,9 +25,13 @@ export async function POST(request: Request): Promise<NextResponse<RecommendResp
     const { books } = capLibrary(raw);
     if (books.length === 0) throw new AiError('bad_request', 'No books were found in your library.');
 
-    const { system, user } = buildRecommendPrompt(books, prompt);
+    const exclude = readExclude(body.exclude);
+    const { system, user } = buildRecommendPrompt(books, prompt, exclude);
     const data = await generateJson({ feature: 'recommend', system, user, schema: promptRecommendations });
-    const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw));
+    const recommendations = await groundRecommendations(data.recommendations, validateBooks(raw), {
+      exclude,
+      want: MAX_GROUNDED_PICKS,
+    });
     return NextResponse.json({ success: true, recommendations });
   } catch (error) {
     const { status, message } = toErrorResponse(error, 'recommend');
