@@ -46,6 +46,7 @@ function YearShareDialog({ stats, summary, books, onClose }: YearShareButtonProp
     <ShareDialog
       heading={`Share your ${year}`}
       fileName={`my-${year}-in-books.png`}
+      shareText={`My ${year} in books: ${title}. How was yours?`}
       coverBooks={coverBooks}
       onClose={onClose}
       card={{

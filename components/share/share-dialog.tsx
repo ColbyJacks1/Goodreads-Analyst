@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Download, Loader2, Share2, X } from 'lucide-react';
+import { Check, Copy, Download, Link2, Loader2, Share2, X } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import type { Book } from '@/lib/types';
 import { getCoverUrl } from '@/lib/covers';
+import { SITE_URL } from '@/lib/site';
 import { Button } from '@/components/ui/button';
 import { StoryCard, CARD_SCALE, type CardCover, type StoryCardProps } from './story-card';
 
@@ -56,6 +57,8 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
 interface ShareDialogProps {
   heading: string;
   fileName: string;
+  /** Sent with the site link when the image itself cannot be shared. */
+  shareText: string;
   card: Omit<StoryCardProps, 'covers' | 'ref'>;
   coverBooks: Book[];
   onClose: () => void;
@@ -63,13 +66,17 @@ interface ShareDialogProps {
 
 type ShareImage = { url: string; file: File; canShare: boolean };
 
-export function ShareDialog({ heading, fileName, card, coverBooks, onClose }: ShareDialogProps) {
+export function ShareDialog({ heading, fileName, shareText, card, coverBooks, onClose }: ShareDialogProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const [covers, setCovers] = useState<CardCover[] | null>(null);
   const [image, setImage] = useState<ShareImage | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // True once the browser refused to share the image file.
+  const [fileShareFailed, setFileShareFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const hasNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   // Focus the close button, and close on Escape.
   useEffect(() => {
@@ -131,14 +138,38 @@ export function ShareDialog({ heading, fileName, card, coverBooks, onClose }: Sh
     setAttempt(a => a + 1);
   };
 
-  const share = async () => {
+  const shareImage = async () => {
     if (!image) return;
     try {
       await navigator.share({ files: [image.file] });
-    } catch {
-      // Cancelled or not allowed. The Download button still works.
+    } catch (err) {
+      // Cancelling the share sheet is fine. Any other error means the browser
+      // would not take the file, so offer the link instead.
+      if ((err as Error).name !== 'AbortError') setFileShareFailed(true);
     }
   };
+
+  const shareLink = async () => {
+    try {
+      await navigator.share({ title: 'Goodreads Analyzer', text: shareText, url: SITE_URL });
+    } catch {
+      // Cancelled or not allowed. Nothing else to do.
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${shareText} ${SITE_URL}`);
+      setCopied(true);
+    } catch {
+      // Clipboard blocked. The link is still in the image footer.
+    }
+  };
+
+  // Which share button to show, if any.
+  const canShareImage = Boolean(image?.canShare) && !fileShareFailed;
+  const imageUnshareable = (image !== null && !canShareImage) || failed;
+  const linkMode = !imageUnshareable ? null : hasNativeShare ? 'share' : failed ? 'copy' : null;
 
   return (
     <div
@@ -201,13 +232,30 @@ export function ShareDialog({ heading, fileName, card, coverBooks, onClose }: Sh
               Download
             </Button>
           )}
-          {image?.canShare && (
-            <Button variant="outline" className="flex-1" onClick={share}>
+          {canShareImage && (
+            <Button variant="outline" className="flex-1" onClick={shareImage}>
               <Share2 className="size-4" aria-hidden="true" />
               Share
             </Button>
           )}
+          {linkMode === 'share' && (
+            <Button variant="outline" className="flex-1" onClick={shareLink}>
+              <Link2 className="size-4" aria-hidden="true" />
+              Share link
+            </Button>
+          )}
+          {linkMode === 'copy' && (
+            <Button variant="outline" className="flex-1" onClick={copyLink}>
+              {copied ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+              {copied ? 'Link copied' : 'Copy link'}
+            </Button>
+          )}
         </div>
+        {fileShareFailed && (
+          <p className="mt-3 text-center text-[13px] text-ink-muted" aria-live="polite">
+            Your browser would not share the image. Download it, or share a link instead.
+          </p>
+        )}
         <p className="mt-3 text-center text-[13px] text-ink-muted">1080 by 1920 pixels, the size of a phone story.</p>
       </div>
 

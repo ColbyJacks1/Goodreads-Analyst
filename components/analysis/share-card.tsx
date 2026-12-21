@@ -49,6 +49,7 @@ function ProfileShareDialog({ analysis, books, onClose }: ShareButtonProps & { o
     <ShareDialog
       heading="Share your reader type"
       fileName="my-reader-type.png"
+      shareText={archetypeName || mbti ? `My reader type is ${title}. What's yours?` : 'Here is what my bookshelf says about me.'}
       coverBooks={coverBooks}
       onClose={onClose}
       card={{
