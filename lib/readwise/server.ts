@@ -32,11 +32,11 @@ export interface ReadwiseAuth {
 }
 
 export function isMockMode(): boolean {
-  return process.env.READWISE_MOCK === '1';
+  return process.env.NEXT_PUBLIC_READWISE_MOCK === '1' && process.env.NODE_ENV !== 'production';
 }
 
 export function oauthClientId(): string | null {
-  return process.env.READWISE_CLIENT_ID?.trim() || null;
+  return process.env.NEXT_PUBLIC_READWISE_CLIENT_ID?.trim() || null;
 }
 
 // ---------- Errors ----------
