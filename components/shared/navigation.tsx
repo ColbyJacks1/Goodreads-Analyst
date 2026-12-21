@@ -1,112 +1,126 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BookOpen, BarChart3, Sparkles, BookMarked, Calendar, Menu, X } from 'lucide-react';
+import { BookOpen, BarChart3, Sparkles, BookMarked, Calendar, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { useHasBooks } from '@/lib/storage-hooks';
+import { useHasBooks, useRoastSeen, useStoredAnalysis } from '@/lib/storage-hooks';
+import { useAnalysisState } from '@/lib/background-analysis';
 import { DemoBanner } from './demo-banner';
 
-const navItems = [
-  { href: '/', label: 'Home', icon: BookOpen },
-  { href: '/stats', label: 'Stats', icon: BarChart3, requiresBooks: true },
-  { href: '/analyze', label: 'Analyze', icon: Sparkles, requiresBooks: true },
-  { href: '/recommendations', label: 'Find Books', icon: BookMarked, requiresBooks: true },
-  { href: '/year-review', label: 'Year Review', icon: Calendar, requiresBooks: true },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { href: '/stats', label: 'Stats', icon: BarChart3 },
+  { href: '/analyze', label: 'About you', icon: Sparkles },
+  { href: '/recommendations', label: 'Find books', icon: BookMarked },
+  { href: '/year-review', label: 'Year review', icon: Calendar },
 ];
+
+/** "Writing..." while the roast is on its way, "Roast ready" until the user opens About you. */
+function useRoastBadge(): string | null {
+  const state = useAnalysisState();
+  const analysis = useStoredAnalysis();
+  const seen = useRoastSeen();
+  if (state.quick.status === 'running') return 'Writing...';
+  if (analysis?.roast && !seen) return 'Roast ready';
+  return null;
+}
+
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn('flex size-10 items-center justify-center rounded-xl border-2 border-ink bg-coral text-ink', className)}
+    >
+      <BookOpen className="size-5" strokeWidth={2.25} />
+    </span>
+  );
+}
 
 export function Navigation() {
   const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const booksLoaded = useHasBooks();
-  
-  const visibleItems = navItems.filter(item => 
-    !item.requiresBooks || booksLoaded
-  );
-  
+  const badge = useRoastBadge();
+
   return (
     <>
       <DemoBanner />
-      <nav className="sticky top-0 z-50 w-full border-b-2 border-primary/20 bg-background shadow-sm">
-      <div className="container mx-auto px-4">
-        <div className="flex h-16 items-center justify-between">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 font-bold text-lg">
-            <BookOpen className="w-7 h-7 text-primary" />
-            <span className="hidden sm:inline text-foreground">Goodreads Analyzer</span>
+      <nav aria-label="Main" className="sticky top-0 z-50 w-full border-b-2 border-ink bg-paper">
+        <div className="container mx-auto flex h-[72px] items-center justify-between gap-4 px-4">
+          <Link href="/" className="flex items-center gap-3 rounded-xl font-display text-lg font-extrabold tracking-[-0.03em] text-ink">
+            <LogoMark />
+            <span>Goodreads Analyzer</span>
           </Link>
-          
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-2 bg-secondary/50 p-1.5 rounded-xl">
-            {visibleItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = pathname === item.href;
-              
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    'flex items-center gap-2 px-4 py-2.5 rounded-lg text-base font-semibold transition-all duration-200',
-                    isActive 
-                      ? 'bg-primary text-primary-foreground shadow-md' 
-                      : 'text-foreground/80 hover:text-foreground hover:bg-background/80'
-                  )}
-                >
-                  <Icon className="w-5 h-5" />
-                  {item.label}
-                </Link>
-              );
-            })}
-          </div>
-          
-          {/* Mobile Menu Button */}
-          <Button
-            variant="outline"
-            size="icon"
-            className="md:hidden border-2"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          >
-            {mobileMenuOpen ? (
-              <X className="w-5 h-5" />
-            ) : (
-              <Menu className="w-5 h-5" />
-            )}
-          </Button>
-        </div>
-        
-        {/* Mobile Navigation */}
-        {mobileMenuOpen && (
-          <div className="md:hidden py-4 border-t-2 border-primary/10">
-            <div className="flex flex-col gap-2">
-              {visibleItems.map((item) => {
-                const Icon = item.icon;
+
+          {booksLoaded && (
+            <ul className="hidden items-center gap-1 rounded-full border-2 border-ink bg-white p-1 md:flex">
+              {NAV_ITEMS.map(item => {
                 const isActive = pathname === item.href;
-                
+                const showBadge = item.href === '/analyze' && badge && !isActive;
                 return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className={cn(
-                      'flex items-center gap-3 px-4 py-3.5 rounded-lg text-base font-semibold transition-all',
-                      isActive 
-                        ? 'bg-primary text-primary-foreground shadow-md' 
-                        : 'text-foreground bg-secondary/30 hover:bg-secondary'
-                    )}
-                  >
-                    <Icon className="w-5 h-5" />
-                    {item.label}
-                  </Link>
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'flex min-h-11 items-center gap-2 rounded-full px-4 text-[15px] font-semibold transition-colors',
+                        isActive ? 'bg-ink text-white' : 'text-ink hover:bg-sand',
+                      )}
+                    >
+                      {item.label}
+                      {showBadge && (
+                        <span className="rounded-full border-2 border-ink bg-coral px-2 py-0.5 text-[11px] font-semibold leading-none text-ink">
+                          {badge}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
                 );
               })}
-            </div>
-          </div>
-        )}
-      </div>
-    </nav>
+            </ul>
+          )}
+        </div>
+      </nav>
+
+      {booksLoaded && (
+        <nav
+          aria-label="Main"
+          className="fixed inset-x-0 bottom-0 z-50 border-t-2 border-ink bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <ul className="grid grid-cols-4">
+            {NAV_ITEMS.map(item => {
+              const Icon = item.icon;
+              const isActive = pathname === item.href;
+              const showBadge = item.href === '/analyze' && badge && !isActive;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={showBadge ? `${item.label}, ${badge}` : undefined}
+                    className="relative flex min-h-[64px] flex-col items-center justify-center gap-1 text-[11px] font-semibold text-ink"
+                  >
+                    <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', isActive && 'bg-sun')}>
+                      <Icon className="size-5" />
+                    </span>
+                    {item.label}
+                    {showBadge && (
+                      <span className="absolute top-1.5 left-1/2 ml-3 rounded-full border-2 border-ink bg-coral px-1.5 text-[10px] font-semibold leading-tight text-ink">
+                        {badge === 'Roast ready' ? 'Ready' : '...'}
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
     </>
   );
 }

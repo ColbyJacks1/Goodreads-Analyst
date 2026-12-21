@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCooldown } from '@/lib/use-cooldown';
 import { Sparkles, Flame, User, Lightbulb, BookOpen, Loader2, RefreshCw } from 'lucide-react';
 import { useIsClient, useStoredAnalysis, useStoredBooks } from '@/lib/storage-hooks';
+import { setRoastSeen } from '@/lib/storage';
 import { useAnalysisState, startAnalysis, retrySection, type SectionState } from '@/lib/background-analysis';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
@@ -72,6 +73,12 @@ export default function AnalyzePage() {
 
   const cooldown = useCooldown(COOLDOWN_SECONDS);
   const cooldownRemaining = cooldown.remaining;
+
+  // Opening About you clears the "Roast ready" badge.
+  const roastReady = !!analysis?.roast && state.quick.status !== 'running';
+  useEffect(() => {
+    if (roastReady) setRoastSeen(true);
+  }, [roastReady]);
 
   // Send people without a library back home
   useEffect(() => {

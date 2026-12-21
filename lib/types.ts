@@ -107,5 +107,7 @@ export const STORAGE_KEYS = {
   ANALYSIS: 'goodreads-analyzer-analysis-v2',
   YEAR_SUMMARIES: 'goodreads-analyzer-year-summaries',
   LAST_UPDATED: 'goodreads-analyzer-last-updated',
+  /** 'true' once the user has opened About you after the roast arrived. */
+  ROAST_SEEN: 'goodreads-analyzer-roast-seen',
 } as const;
 

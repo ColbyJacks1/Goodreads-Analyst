@@ -121,7 +121,7 @@ export function RecommendationList({ recommendations, genreExpansion }: Recommen
       
       {/* Genre Expansion */}
       {genreExpansion && (
-        <Card className="bg-gradient-to-br from-primary/5 to-primary/10 border-primary/20">
+        <Card className="bg-white border-primary/20">
           <CardContent className="p-6">
             <div className="flex items-start gap-4">
               <div className="p-2.5 rounded-lg bg-primary/20 flex-shrink-0">

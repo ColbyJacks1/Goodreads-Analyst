@@ -26,14 +26,7 @@ function getBookInitials(title: string): string {
 
 // Generate a consistent color based on title
 function getPlaceholderColor(title: string): string {
-  const colors = [
-    'from-indigo-500 to-purple-600',
-    'from-amber-500 to-orange-600',
-    'from-emerald-500 to-teal-600',
-    'from-rose-500 to-pink-600',
-    'from-sky-500 to-blue-600',
-    'from-violet-500 to-fuchsia-600',
-  ];
+  const colors = ['bg-coral', 'bg-sun', 'bg-mint', 'bg-lilac'];
   const hash = title.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   return colors[hash % colors.length];
 }
@@ -84,10 +77,10 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             />
           ) : (
             <div className={cn(
-              'w-full h-full flex items-center justify-center bg-gradient-to-br',
+              'w-full h-full flex items-center justify-center',
               getPlaceholderColor(book.title)
             )}>
-              <span className="text-xs font-bold text-white/90">{getBookInitials(book.title)}</span>
+              <span className="text-xs font-bold text-ink">{getBookInitials(book.title)}</span>
             </div>
           )}
         </div>
@@ -118,10 +111,10 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
             {/* Show placeholder while loading */}
             {!imageLoaded && (
               <div className={cn(
-                'absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br',
+                'absolute inset-0 flex flex-col items-center justify-center',
                 getPlaceholderColor(book.title)
               )}>
-                <span className="text-3xl font-bold text-white/90">{getBookInitials(book.title)}</span>
+                <span className="text-3xl font-bold text-ink">{getBookInitials(book.title)}</span>
               </div>
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- covers come from Open Library, and next/image would add optimizer cost for no gain */}
@@ -140,11 +133,11 @@ export function BookCard({ book, showGenres = true, compact = false }: BookCardP
           </>
         ) : (
           <div className={cn(
-            'w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br',
+            'w-full h-full flex flex-col items-center justify-center p-4 text-center',
             getPlaceholderColor(book.title)
           )}>
-            <span className="text-3xl font-bold text-white/90 mb-2">{getBookInitials(book.title)}</span>
-            <span className="text-xs text-white/70 line-clamp-2 px-2">{book.title}</span>
+            <span className="text-3xl font-bold text-ink mb-2">{getBookInitials(book.title)}</span>
+            <span className="text-xs text-ink/80 line-clamp-2 px-2">{book.title}</span>
           </div>
         )}
       </div>

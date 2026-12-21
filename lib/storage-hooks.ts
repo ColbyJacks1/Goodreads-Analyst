@@ -7,7 +7,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import type { Book } from './types';
 import type { FullAnalysis } from './ai/schemas';
 import {
-  subscribe, hasBooks, isDemoMode, readRawBooks, readRawAnalysis, parseBooks, parseAnalysis,
+  subscribe, hasBooks, isDemoMode, isRoastSeen, readRawBooks, readRawAnalysis, parseBooks, parseAnalysis,
 } from './storage';
 
 const serverFalse = () => false;
@@ -20,6 +20,10 @@ export function useHasBooks(): boolean {
 
 export function useIsDemoMode(): boolean {
   return useSyncExternalStore(subscribe, isDemoMode, serverFalse);
+}
+
+export function useRoastSeen(): boolean {
+  return useSyncExternalStore(subscribe, isRoastSeen, serverFalse);
 }
 
 /** False during server rendering and hydration, true after. */

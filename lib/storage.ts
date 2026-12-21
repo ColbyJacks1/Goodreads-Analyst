@@ -86,6 +86,7 @@ export function saveBooks(books: Book[], isDemo: boolean = false, clearExistingA
       if (clearExistingAnalysis) {
         localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
         localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+        localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
       }
     }
     return { ok: true };
@@ -156,6 +157,7 @@ export function clearBooks(): void {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
   } catch (error) {
     console.error('Failed to clear books from localStorage:', error);
   } finally {
@@ -260,6 +262,7 @@ export function clearAnalysis(): void {
 
   try {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
   } catch (error) {
     console.error('Failed to clear analysis from localStorage:', error);
   } finally {
@@ -300,6 +303,7 @@ export function loadDemoData(): void {
 
     // Load pre-generated analysis
     localStorage.setItem(STORAGE_KEYS.ANALYSIS, JSON.stringify(DEMO_ANALYSIS));
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
 
     // Load the pre-generated 2024 year summary, replacing any old ones
     localStorage.setItem(STORAGE_KEYS.YEAR_SUMMARIES, JSON.stringify({ 2024: DEMO_YEAR_SUMMARY }));
@@ -323,6 +327,7 @@ export function clearDemoData(): void {
     localStorage.removeItem(STORAGE_KEYS.ANALYSIS);
     localStorage.removeItem(OLD_ANALYSIS_KEY);
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
+    localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
   } catch (error) {
     console.error('Failed to clear demo data:', error);
   } finally {
@@ -392,6 +397,32 @@ export function clearYearSummaries(): void {
     localStorage.removeItem(STORAGE_KEYS.YEAR_SUMMARIES);
   } catch (error) {
     console.error('Failed to clear year summaries:', error);
+  } finally {
+    notify();
+  }
+}
+
+// ============================================
+// "Roast ready" badge
+// ============================================
+
+/** True once the user opened About you after the current roast arrived. Cheap: used as a snapshot. */
+export function isRoastSeen(): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    return localStorage.getItem(STORAGE_KEYS.ROAST_SEEN) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setRoastSeen(seen: boolean): void {
+  if (!canUseStorage() || isRoastSeen() === seen) return;
+  try {
+    if (seen) localStorage.setItem(STORAGE_KEYS.ROAST_SEEN, 'true');
+    else localStorage.removeItem(STORAGE_KEYS.ROAST_SEEN);
+  } catch {
+    // ignore
   } finally {
     notify();
   }

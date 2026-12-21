@@ -57,7 +57,7 @@ export function YearStatsDisplay({
       </div>
       
       {/* AI Year Summary */}
-      <Card className="border-primary/30 bg-gradient-to-br from-primary/5 via-background to-primary/5">
+      <Card className="border-primary/30 bg-white">
         <CardHeader>
           <CardTitle className="text-2xl font-bold flex items-center gap-3">
             <Sparkles className="w-7 h-7 text-primary" />
@@ -237,7 +237,7 @@ export function YearStatsDisplay({
           <CardContent>
             <div className="space-y-4">
               {/* Top Genre Highlight */}
-              <div className="flex items-center gap-4 p-4 bg-gradient-to-br from-primary/5 to-primary/10 rounded-lg border border-primary/20">
+              <div className="flex items-center gap-4 p-4 bg-white rounded-lg border border-primary/20">
                 <div className="p-3 bg-primary/10 rounded-full">
                   <Award className="w-8 h-8 text-primary" />
                 </div>

@@ -13,7 +13,7 @@ export function RoastCard({ roast: roastData }: RoastCardProps) {
     <div className="space-y-6">
       {/* Reader Summary */}
       {roastData.readerSummary && (
-        <Card className="border-amber-300 dark:border-amber-700 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30">
+        <Card className="border-amber-300 dark:border-amber-700 bg-sun">
           <CardHeader>
             <CardTitle className="flex items-center gap-3 text-xl font-bold text-foreground">
               <Laugh className="w-6 h-6 text-amber-600" />

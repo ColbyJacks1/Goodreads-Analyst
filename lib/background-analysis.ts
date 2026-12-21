@@ -11,7 +11,7 @@
 import { useSyncExternalStore } from 'react';
 import { track } from '@vercel/analytics';
 import type { Book } from './types';
-import { getAnalysis, mergeAnalysis } from './storage';
+import { getAnalysis, mergeAnalysis, setRoastSeen } from './storage';
 import { postJson } from './api-client';
 import { toPromptBooks } from './ai/library';
 import type { AnalysisSection, AnalyzeResponse, FullAnalysis, LibraryMeta } from './ai/schemas';
@@ -87,6 +87,8 @@ async function runSection(section: AnalysisSection, books: Book[]): Promise<void
     });
     if (myGeneration !== generation) return;
     if (response.section === 'quick') {
+      // A new roast: show the "Roast ready" badge again.
+      setRoastSeen(false);
       mergeAnalysis({
         roast: response.data.roast,
         recommendations: {

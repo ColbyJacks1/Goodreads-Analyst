@@ -123,7 +123,7 @@ export default function HomePage() {
   const isProcessing = progress.stage === 'parsing';
   
   return (
-    <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
+    <div className="min-h-screen bg-paper">
       <div className="container mx-auto px-4 py-16 max-w-4xl">
         {/* Hero Section */}
         <div className="text-center mb-12">
@@ -259,7 +259,7 @@ export default function HomePage() {
                 </TabsList>
                 
                 <TabsContent value="roast">
-                  <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30">
+                  <Card className="bg-sun">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-lg flex items-center gap-2 text-amber-700 dark:text-amber-400">
                         <MessageSquare className="w-5 h-5" />
@@ -278,7 +278,7 @@ export default function HomePage() {
                 </TabsContent>
                 
                 <TabsContent value="profile">
-                  <Card className="bg-gradient-to-br from-purple-50 to-indigo-50 dark:from-purple-950/30 dark:to-indigo-950/30">
+                  <Card className="bg-lilac">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-lg flex items-center gap-2 text-purple-700 dark:text-purple-400">
                         <User className="w-5 h-5" />
@@ -297,7 +297,7 @@ export default function HomePage() {
                 </TabsContent>
                 
                 <TabsContent value="year">
-                  <Card className="bg-gradient-to-br from-teal-50 to-emerald-50 dark:from-teal-950/30 dark:to-emerald-950/30">
+                  <Card className="bg-mint">
                     <CardHeader className="pb-2">
                       <CardTitle className="text-lg flex items-center gap-2 text-teal-700 dark:text-teal-400">
                         <Brain className="w-5 h-5" />

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { X, Upload, Sparkles } from 'lucide-react';
+import { X, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { clearDemoData } from '@/lib/storage';
 import { useIsDemoMode } from '@/lib/storage-hooks';
@@ -18,35 +18,30 @@ export function DemoBanner() {
   };
 
   return (
-    <div className="bg-primary/10 border-b border-primary/20">
-      <div className="container mx-auto px-4 py-2 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-primary">
-            <Sparkles className="w-4 h-4" />
-            <span className="text-sm font-medium">Demo Mode</span>
-          </div>
-          <span className="text-sm text-foreground/70 hidden sm:inline">
-            Exploring with sample data
-          </span>
-        </div>
-        
-        <div className="flex items-center gap-2">
+    <div className="border-b-2 border-ink bg-sun text-ink">
+      <div className="container mx-auto flex items-center justify-between gap-3 px-4 py-1.5">
+        <p className="text-sm">
+          <span className="font-semibold">Demo mode.</span>{' '}
+          <span className="hidden sm:inline">You&apos;re looking at a sample library.</span>
+        </p>
+
+        <div className="flex items-center gap-1">
           <Link
             href="/"
             onClick={handleExit}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold underline decoration-2 underline-offset-4 hover:bg-white/60"
           >
-            <Upload className="w-3.5 h-3.5" />
+            <Upload className="size-4" aria-hidden="true" />
             <span className="hidden sm:inline">Upload your library</span>
             <span className="sm:hidden">Upload</span>
           </Link>
-          
+
           <button
             onClick={() => setDismissed(true)}
-            className="p-1 rounded hover:bg-primary/10 text-foreground/60 hover:text-foreground"
+            className="flex size-11 items-center justify-center rounded-full hover:bg-white/60"
             aria-label="Dismiss banner"
           >
-            <X className="w-4 h-4" />
+            <X className="size-4" />
           </button>
         </div>
       </div>

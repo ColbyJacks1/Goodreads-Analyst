@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Bricolage_Grotesque, Inter } from "next/font/google";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { Navigation } from "@/components/shared/navigation";
 import { Footer } from "@/components/shared/footer";
+import { LookupRunner } from "@/components/shared/lookup-runner";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const bricolage = Bricolage_Grotesque({
+  variable: "--font-bricolage",
   subsets: ["latin"],
+  weight: ["600", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
@@ -36,10 +39,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen bg-background`}
+        className={`${bricolage.variable} ${inter.variable} antialiased min-h-screen bg-background`}
       >
         <Navigation />
-        <main className="min-h-[calc(100vh-200px)]">{children}</main>
+        <LookupRunner />
+        <main className="min-h-[calc(100vh-200px)] pb-[calc(72px+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
         <Footer />
         <SpeedInsights />
         <Analytics />

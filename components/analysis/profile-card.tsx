@@ -151,7 +151,7 @@ function PersonalityCard({ personality }: { personality: PersonalityData }) {
   ];
   
   return (
-    <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10">
+    <Card className="border-primary/20 bg-white">
       <CardHeader>
         <CardTitle className="flex items-center gap-3 text-xl font-bold text-foreground">
           <Fingerprint className="w-6 h-6 text-primary" />
@@ -231,7 +231,7 @@ export function ProfileCard({ profile }: ProfileCardProps) {
   return (
     <div className="space-y-6">
       {/* AI Inference Intro */}
-      <div className="p-4 bg-gradient-to-r from-primary/5 to-primary/10 rounded-xl border border-primary/20">
+      <div className="p-4 bg-white rounded-xl border border-primary/20">
         <p className="text-base text-foreground/80 leading-relaxed">
           <span className="font-semibold text-primary">AI Inference Experiment:</span> Based on your reading patterns, 
           here&apos;s what the AI guessed about you. How accurate is it?

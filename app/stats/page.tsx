@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Users, Star, FileText, TrendingUp, Award, RefreshCw, Loader2, Calendar, Clock, History, Zap } from 'lucide-react';
-import { getBooks, saveBooks } from '@/lib/storage';
 import { useIsClient, useStoredBooks, useIsDemoMode } from '@/lib/storage-hooks';
 import { calculateStats } from '@/lib/stats';
-import type { Book } from '@/lib/types';
-import { lookupBooks, countUnchecked, type LookupProgress } from '@/lib/open-library';
+import { countUnchecked } from '@/lib/open-library';
+import { startLookup, stopLookup, useLookupState } from '@/lib/lookup-store';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/stats/stat-card';
 import { GenreChart } from '@/components/stats/genre-chart';
@@ -25,71 +24,20 @@ export default function StatsPage() {
   const isDemo = useIsDemoMode();
   const stats = useMemo(() => (books.length > 0 ? calculateStats(books) : null), [books]);
   const loading = !isClient;
-  const [enriching, setEnriching] = useState(false);
-  const [enrichProgress, setEnrichProgress] = useState<LookupProgress | null>(null);
-  const abortControllerRef = useRef<AbortController | null>(null);
-  const autoStartedRef = useRef(false);
-
-  // Look up covers and genres on Open Library. Saves after every request so
-  // progress survives leaving the page. Saving updates `books` through the
-  // storage hook.
-  const runLookup = useCallback((start: Book[]) => {
-    abortControllerRef.current?.abort();
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-    setEnriching(true);
-    setEnrichProgress({ checked: 0, total: countUnchecked(start) });
-
-    lookupBooks(start, {
-      signal: controller.signal,
-      onBatch: (updated, progress) => {
-        if (controller.signal.aborted) return;
-        if (!saveBooks(updated, false, false).ok) {
-          controller.abort();
-          return;
-        }
-        setEnrichProgress(progress);
-      },
-    }).finally(() => {
-      if (abortControllerRef.current !== controller) return;
-      abortControllerRef.current = null;
-      setEnriching(false);
-      setEnrichProgress(null);
-    });
-  }, []);
+  const lookup = useLookupState();
+  const enriching = lookup.running;
+  const enrichProgress = lookup.progress;
 
   // No library: go to the home page.
   useEffect(() => {
     if (isClient && books.length === 0) router.push('/');
   }, [isClient, books.length, router]);
 
-  // Start the lookup in the background, once per visit, if some books were
-  // never checked. The sample data already has genres, so demo mode skips it.
-  useEffect(() => {
-    if (!isClient || isDemo || autoStartedRef.current) return;
-    if (countUnchecked(getBooks()) === 0) return;
-    autoStartedRef.current = true;
-    const timer = setTimeout(() => runLookup(getBooks()), 500);
-    return () => {
-      clearTimeout(timer);
-      autoStartedRef.current = false;
-    };
-  }, [isClient, isDemo, runLookup]);
-
-  // Stop the lookup when leaving the page.
-  useEffect(() => () => abortControllerRef.current?.abort(), []);
-
+  // The lookup starts on its own from the layout. This button stops it, or starts it again.
   const handleLookup = useCallback(() => {
-    if (enriching) {
-      // Stop the lookup. What was found so far is already saved.
-      abortControllerRef.current?.abort();
-      abortControllerRef.current = null;
-      setEnriching(false);
-      setEnrichProgress(null);
-      return;
-    }
-    runLookup(books);
-  }, [books, enriching, runLookup]);
+    if (enriching) stopLookup();
+    else startLookup(books);
+  }, [books, enriching]);
 
   const uncheckedCount = isDemo ? 0 : countUnchecked(books);
 
