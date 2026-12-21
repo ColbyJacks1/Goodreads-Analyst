@@ -14,6 +14,8 @@
 //                                             section, then rewrite it with that first answer
 //                                             as history, the way "Try again" does
 //   --note "..."                              feedback sent with the rewrite
+//   --habits off                              leave the demo reading habits out of roast,
+//                                             profile, insights and year
 //
 // Needs GOOGLE_GEMINI_API_KEY in .env.local (a dev project key), or AI_MOCK=1.
 // Results go to evals/runs/<date-time>-<label>/, which is git-ignored.
@@ -22,6 +24,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseGoodreadsCsvString } from '../lib/csv-parser';
 import { DEMO_BOOKS } from '../lib/demo-data';
+import { DEMO_SESSIONS } from '../lib/demo-sessions';
+import { readingHabits, type PromptHabits } from '../lib/ai/habits';
+import { sessionsInYear } from '../lib/sessions';
 import { toPromptBooks, capLibrary, validateBooks, yearBooks } from '../lib/ai/library';
 import {
   buildRoastPrompt, buildPicksPrompt, buildProfilePrompt, buildInsightsPrompt, buildRecommendPrompt, buildYearPrompt,
@@ -37,7 +42,7 @@ import {
 } from '../lib/ai/schemas';
 import type { PromptBook } from '../lib/ai/library';
 import { readYear } from '../lib/dates';
-import type { Book } from '../lib/types';
+import type { Book, ReadingSession } from '../lib/types';
 
 const ROOT = path.resolve(__dirname, '..');
 const FEATURES: Feature[] = ['roast', 'picks', 'profile', 'insights', 'recommend', 'year'];
@@ -83,10 +88,13 @@ async function withLogs<T>(fn: () => Promise<T>): Promise<{ result: T; logs: unk
 }
 
 /** Run one analysis section the way the route does. */
-async function sectionOnce(section: AnalysisSection, books: PromptBook[], raw: PromptBook[], rewrite: RewritePlan | null, exclude: ExcludedBook[]) {
+async function sectionOnce(
+  section: AnalysisSection, books: PromptBook[], raw: PromptBook[], rewrite: RewritePlan | null, exclude: ExcludedBook[],
+  habits: PromptHabits | null,
+) {
   switch (section) {
     case 'roast': {
-      const prompt = buildRoastPrompt(books, rewrite);
+      const prompt = buildRoastPrompt(books, rewrite, habits);
       return { prompt, output: await generateJson({ feature: section, ...prompt, schema: roast }) as unknown };
     }
     case 'picks': {
@@ -96,35 +104,36 @@ async function sectionOnce(section: AnalysisSection, books: PromptBook[], raw: P
       return { prompt, output: { ...data, modelPicks: data.recommendations.map(r => `${r.title} by ${r.author}`), recommendations: shown } as unknown };
     }
     case 'profile': {
-      const prompt = buildProfilePrompt(books, rewrite);
+      const prompt = buildProfilePrompt(books, rewrite, habits);
       return { prompt, output: await generateJson({ feature: section, ...prompt, schema: profile }) as unknown };
     }
     case 'insights': {
-      const prompt = buildInsightsPrompt(books, rewrite);
+      const prompt = buildInsightsPrompt(books, rewrite, habits);
       return { prompt, output: await generateJson({ feature: section, ...prompt, schema: insights }) as unknown };
     }
   }
 }
 
 /** A section, and with --rewrite a second pass that gets the first as history. */
-async function runSection(section: AnalysisSection, books: PromptBook[], raw: PromptBook[], meta: unknown) {
+async function runSection(section: AnalysisSection, books: PromptBook[], raw: PromptBook[], meta: unknown, habits: PromptHabits | null) {
   const started = Date.now();
   const { result, logs } = await withLogs(async () => {
-    const first = await sectionOnce(section, books, raw, null, []);
+    const first = await sectionOnce(section, books, raw, null, [], habits);
     if (!process.argv.includes('--rewrite')) return { first, second: null };
     const plan = planRewrite(section, { previous: first.output, note: flag('note') }, books)!;
     const lastPicks = section === 'picks'
       ? ((first.output as { recommendations: ExcludedBook[] }).recommendations).map(({ title, author }) => ({ title, author }))
       : [];
-    const second = await sectionOnce(section, books, raw, plan, lastPicks);
+    const second = await sectionOnce(section, books, raw, plan, lastPicks, habits);
     return { first, rewritePlan: plan, second };
   });
   const prompt = (result.second ?? result.first).prompt;
-  return { prompt, meta, ms: Date.now() - started, logs, output: result };
+  return { prompt, meta, habits, ms: Date.now() - started, logs, output: result };
 }
 
-async function runFeature(feature: Feature, books: Book[]) {
+async function runFeature(feature: Feature, books: Book[], sessions: ReadingSession[]) {
   const raw = toPromptBooks(books);
+  let habits = readingHabits(sessions, books);
   const { books: capped, meta } = capLibrary(raw);
   let prompt: Prompt;
   let run: () => Promise<unknown>;
@@ -134,8 +143,9 @@ async function runFeature(feature: Feature, books: Book[]) {
     case 'picks':
     case 'profile':
     case 'insights':
-      return runSection(feature, capped, raw, meta);
+      return runSection(feature, capped, raw, meta, habits);
     case 'recommend': {
+      habits = null; // Mood picks do not use the habits.
       const request = flag('request') ?? 'Something funny';
       prompt = buildRecommendPrompt(capped, request);
       run = async () => {
@@ -150,7 +160,9 @@ async function runFeature(feature: Feature, books: Book[]) {
       const year = Number(flag('year') ?? Math.max(...years));
       // The Year Review page sends only that year's books.
       const sent = toPromptBooks(books.filter(b => readYear(b.dateRead) === year));
-      prompt = buildYearPrompt(yearBooks(sent, year), year);
+      // Like the page: only that year's sessions.
+      habits = readingHabits(sessionsInYear(sessions, year), books);
+      prompt = buildYearPrompt(yearBooks(sent, year), year, habits);
       run = async () => ({ year, ...await generateJson({ feature, ...prompt, schema: yearSummary }) });
       break;
     }
@@ -158,7 +170,7 @@ async function runFeature(feature: Feature, books: Book[]) {
 
   const started = Date.now();
   const { result, logs } = await withLogs(run);
-  return { prompt, meta, ms: Date.now() - started, logs, output: result };
+  return { prompt, meta, habits, ms: Date.now() - started, logs, output: result };
 }
 
 async function main() {
@@ -184,10 +196,12 @@ async function main() {
       console.log(`Skipping ${library}: no file.`);
       continue;
     }
+    // The demo library has made-up reading sessions, like a Readwise import.
+    const sessions = library === 'demo' && flag('habits') !== 'off' ? DEMO_SESSIONS : [];
     for (const feature of features) {
       process.stdout.write(`${feature} on ${library} (${books.length} books)... `);
       try {
-        const result = await runFeature(feature, books);
+        const result = await runFeature(feature, books, sessions);
         const file = path.join(dir, `${feature}-${library}.json`);
         fs.writeFileSync(file, JSON.stringify({ feature, library, ...result }, null, 2));
         const calls = result.logs.filter(l => (l as { ai?: string }).ai);

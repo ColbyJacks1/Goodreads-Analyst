@@ -13,6 +13,7 @@ import { roast, picks, profile, insights, isAnalysisSection, type AnalyzeRespons
 import { AiError, toErrorResponse } from '@/lib/ai/errors';
 import { readJsonBody, readBookArray } from '@/lib/ai/request';
 import { readExclude } from '@/lib/ai/exclude';
+import { readHabits } from '@/lib/ai/habits';
 import { MAX_GROUNDED_PICKS } from '@/lib/ai/limits';
 
 export const maxDuration = 60;
@@ -30,10 +31,12 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
       throw new AiError('bad_request', 'No read books were found to analyze.');
     }
     const rewrite = planRewrite(section, body.rewrite, books);
+    // Only sent for libraries with Readwise reading sessions. Picks do not use it.
+    const habits = readHabits(body.habits);
 
     switch (section) {
       case 'roast': {
-        const data = await generateJson({ feature: section, ...buildRoastPrompt(books, rewrite), schema: roast });
+        const data = await generateJson({ feature: section, ...buildRoastPrompt(books, rewrite, habits), schema: roast });
         return NextResponse.json({ success: true, section, data, meta });
       }
       case 'picks': {
@@ -49,11 +52,11 @@ export async function POST(request: Request): Promise<NextResponse<AnalyzeRespon
         return NextResponse.json({ success: true, section, data: { ...data, recommendations }, meta });
       }
       case 'profile': {
-        const data = await generateJson({ feature: section, ...buildProfilePrompt(books, rewrite), schema: profile });
+        const data = await generateJson({ feature: section, ...buildProfilePrompt(books, rewrite, habits), schema: profile });
         return NextResponse.json({ success: true, section, data, meta });
       }
       case 'insights': {
-        const data = await generateJson({ feature: section, ...buildInsightsPrompt(books, rewrite), schema: insights });
+        const data = await generateJson({ feature: section, ...buildInsightsPrompt(books, rewrite, habits), schema: insights });
         return NextResponse.json({ success: true, section, data, meta });
       }
     }

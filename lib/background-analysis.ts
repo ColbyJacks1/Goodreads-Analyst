@@ -15,9 +15,10 @@
 import { useSyncExternalStore } from 'react';
 import { track } from '@vercel/analytics';
 import type { Book } from './types';
-import { excludeForRequest, getAnalysis, mergeAnalysis, setRoastSeen } from './storage';
+import { excludeForRequest, getAnalysis, getSessions, mergeAnalysis, setRoastSeen } from './storage';
 import { postJson } from './api-client';
 import { toPromptBooks } from './ai/library';
+import { readingHabits } from './ai/habits';
 import {
   ANALYSIS_SECTIONS, type AnalysisSection, type AnalyzeResponse, type FullAnalysis, type LibraryMeta,
 } from './ai/schemas';
@@ -118,11 +119,14 @@ async function runSection(section: AnalysisSection, books: Book[], options: RunO
   try {
     const previous = options.rewrite ? storedSection(section) : undefined;
     const lastPicks = section === 'picks' && previous && 'recommendations' in previous ? previous.recommendations : [];
+    // A short summary of Readwise reading sessions, left out when there are none. Picks do not use it.
+    const habits = section === 'picks' ? null : readingHabits(getSessions(), books);
     const response = await postJson<Extract<AnalyzeResponse, { success: true }>>('/api/analyze', {
       section,
       books: toPromptBooks(books),
       ...(section === 'picks' ? { exclude: excludeForRequest(lastPicks) } : {}),
       ...(options.rewrite ? { rewrite: { previous: previous ?? null, note: options.note || null } } : {}),
+      ...(habits ? { habits } : {}),
     });
     if (myGeneration !== generation) return;
     save(response);
