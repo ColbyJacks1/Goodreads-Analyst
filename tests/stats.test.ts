@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateStats, calculateYearStats, getYearsWithData } from '@/lib/stats';
+import { calculateStats, calculateYearStats, getYearsWithData, ratingBuckets } from '@/lib/stats';
 import { loadFixtureBooks } from './helpers';
 
 describe('stats', () => {
@@ -40,5 +40,31 @@ describe('stats', () => {
     expect(stats.totalPages).toBeLessThan(all);
     expect(stats.booksRead).toBe(30);
     expect(stats.booksWithRatings).toBe(29);
+  });
+});
+
+describe('ratingBuckets', () => {
+  it('keeps five whole-star buckets when every rating is whole', () => {
+    expect(ratingBuckets([5, 4, 4, 1])).toEqual([
+      { rating: 1, count: 1 },
+      { rating: 2, count: 0 },
+      { rating: 3, count: 0 },
+      { rating: 4, count: 2 },
+      { rating: 5, count: 1 },
+    ]);
+    expect(ratingBuckets([])).toHaveLength(5);
+  });
+
+  it('uses half stars when any rating is fractional', () => {
+    const buckets = ratingBuckets([3.75, 4.25, 4, 3.5, 5]);
+    expect(buckets.map(b => b.rating)).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
+    // 3.75 rounds up to 4, 4.25 rounds up to 4.5
+    expect(buckets.find(b => b.rating === 4)!.count).toBe(2);
+    expect(buckets.find(b => b.rating === 4.5)!.count).toBe(1);
+    expect(buckets.find(b => b.rating === 3.5)!.count).toBe(1);
+  });
+
+  it('adds a half-star bucket only when something lands there', () => {
+    expect(ratingBuckets([0.25, 4])[0]).toEqual({ rating: 0.5, count: 1 });
   });
 });
