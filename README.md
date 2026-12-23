@@ -6,11 +6,7 @@ Upload your Goodreads export, or connect Readwise Books, and get a roast of your
 
 🔗 **[Try it live](https://goodreads-analyst.vercel.app)** | No signup required. You can also try the demo library without a Goodreads account.
 
-<p align="center">
-  <a href="docs/roast-video.mp4?raw=true"><img src="docs/roast-video.webp" width="300" alt="Animated preview of the app roasting a sample library: a book called Infinite Jest gathers cobwebs on a to-read pile, then the reader card shows INFJ, The Philosophical Adventurer"></a>
-  <br>
-  <sub>A 25-second tour, made with the demo library. Click to download it with sound.</sub>
-</p>
+https://github.com/user-attachments/assets/984bdf59-9099-4eb1-9e01-777616da281e
 
 ---
 
