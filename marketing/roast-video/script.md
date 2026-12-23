@@ -22,7 +22,7 @@ Sound effects: on
 | s07 | 16 | 18 | graphic: graphics/world.html | 41% of your reading starts after 10pm. |
 | s08 | 18 | 19.5 | graphic: graphics/world.html | Your 2026 in books. 18 books. 7,220 pages. |
 | s09 | 19.5 | 21 | graphic: graphics/world.html | Picked for you: Klara and the Sun. |
-| s10 | 21 | 25 | graphic: graphics/world.html | Get roasted. No signup. goodreads-analyst.vercel.app. Add your Goodreads or Readwise books. |
+| s10 | 21 | 25 | graphic: graphics/world.html | Get roasted. No signup. goodreads-analyst.vercel.app. Add your books from Goodreads, StoryGraph or Readwise. |
 
 ## Sound
 - 0.22: boom 1.2
