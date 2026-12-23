@@ -109,7 +109,7 @@ const promptBookSchema = z.object({
   title: z.string().transform(v => cut(clean(v), MAX_TITLE_CHARS)).pipe(z.string().min(1)),
   author: z.string().transform(v => cut(clean(v), MAX_AUTHOR_CHARS)).pipe(z.string().min(1)),
   shelf: z.enum(['read', 'currently-reading', 'to-read']),
-  // Goodreads ratings are whole stars. Readwise allows quarter stars (0.25 to 5).
+  // Goodreads ratings are whole stars. Readwise and StoryGraph allow quarter stars (0.25 to 5).
   rating: z.number().min(0.25).max(5).refine(v => Number.isInteger(v * 4)).nullable().optional().catch(null).transform(v => v ?? null),
   avgRating: z.number().min(1).max(5).nullable().optional().catch(null)
     .transform(v => (v == null ? null : Math.round(v * 100) / 100)),
@@ -191,7 +191,7 @@ export function capLibrary(input: unknown[], maxChars: number = MAX_LIBRARY_CHAR
 
   // Line lengths, so we can trim without reformatting everything each step.
   const lineLength = (b: PromptBook) => formatBookLine(b).length + 1;
-  let total = HEADER.length + 1
+  let total = header([...keptRead, ...keptReading, ...keptToRead]).length + 1
     + [...keptRead, ...keptReading, ...keptToRead].reduce((sum, b) => sum + lineLength(b), 0);
 
   if (total > maxChars) {
@@ -238,12 +238,17 @@ export function capLibrary(input: unknown[], maxChars: number = MAX_LIBRARY_CHAR
 
 // ---------- Server: prompt text ----------
 
-const HEADER = [
-  'Each line: SHELF | month read | your rating | Goodreads average rating | title | author | genres | your shelves | times read | your review. Empty parts are left out.',
+/** Only Goodreads exports have average ratings, so other libraries never hear about them. */
+const avgColumn = (books: PromptBook[]) => (books.some(b => avgText(b)) ? 'Goodreads average rating | ' : '');
+
+const header = (books: PromptBook[]) => [
+  `Each line: SHELF | month read | your rating | ${avgColumn(books)}title | author | genres | your shelves | times read | your review. Empty parts are left out.`,
   'SHELF is READ, READING NOW (started, not finished) or TO-READ.',
   '"your shelves" are labels the user made. A shelf like favs or favorites marks favorites, and one like dnf or partially-read marks books they gave up on.',
   '"read N times" marks a reread, a strong sign the user loves the book.',
-  'A big gap between "your rating" and the Goodreads average shows where the user disagrees with most readers.',
+  ...(avgColumn(books)
+    ? ['A big gap between "your rating" and the Goodreads average shows where the user disagrees with most readers.']
+    : []),
 ].join('\n');
 
 const SHELF_LABEL: Record<PromptShelf, string> = {
@@ -291,7 +296,7 @@ function formatBookLine(book: PromptBook): string {
 /** One line per book: read books newest first, then currently reading, then to-read. */
 export function formatLibrary(books: PromptBook[]): string {
   const shelf = (s: PromptShelf) => books.filter(b => b.shelf === s).sort(byNewest).map(formatBookLine);
-  return [HEADER, ...shelf('read'), ...shelf('currently-reading'), ...shelf('to-read')].join('\n');
+  return [header(books), ...shelf('read'), ...shelf('currently-reading'), ...shelf('to-read')].join('\n');
 }
 
 const SERIES_SUFFIX = /\(([^()]+?),?\s*#\s*\d+(?:\.\d+)?(?:-\d+)?\)\s*$/;
@@ -429,7 +434,7 @@ export function yearBlock(books: PromptBook[], year: number): string {
   });
   return [
     `BOOKS YOU READ IN ${year} (${books.length} books, in the order you finished them)`,
-    'Each line: month | title | author | your rating | Goodreads average rating | genres | your shelves | times read | your review. Empty parts are left out.',
+    `Each line: month | title | author | your rating | ${avgColumn(books)}genres | your shelves | times read | your review. Empty parts are left out.`,
     ...lines,
   ].join('\n');
 }

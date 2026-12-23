@@ -1,11 +1,11 @@
-// CSV Parser for Goodreads export format using Papa Parse
+// Goodreads export rows, plus the field parsers other imports share.
+// The file itself is read in lib/library-csv.ts.
 
-import Papa from 'papaparse';
 import { Book } from './types';
 import { toYmd } from './dates';
 
 // Goodreads CSV column names
-interface GoodreadsRow {
+export interface GoodreadsRow {
   'Book Id': string;
   'Title': string;
   'Author': string;
@@ -35,7 +35,7 @@ interface GoodreadsRow {
 /**
  * Parse a date string from various Goodreads formats
  */
-function parseDate(dateStr: string | undefined): string | null {
+export function parseDate(dateStr: string | undefined): string | null {
   if (!dateStr || dateStr.trim() === '') return null;
   
   const value = dateStr.trim();
@@ -76,7 +76,7 @@ function parseDate(dateStr: string | undefined): string | null {
 /**
  * Parse a rating string to a number
  */
-function parseRating(ratingStr: string | undefined): number | null {
+export function parseRating(ratingStr: string | undefined): number | null {
   if (!ratingStr || ratingStr.trim() === '') return null;
   
   const rating = parseFloat(ratingStr.trim());
@@ -156,7 +156,7 @@ const BUILT_IN_SHELVES = new Set(['read', 'to-read', 'currently-reading']);
  * The user's own shelves from the comma-separated "Bookshelves" column,
  * without the built-in ones that the exclusive shelf already covers.
  */
-function parseShelves(value: string | undefined): string[] {
+export function parseShelves(value: string | undefined): string[] {
   if (!value) return [];
   const shelves = new Set<string>();
   for (const part of value.split(',')) {
@@ -167,7 +167,7 @@ function parseShelves(value: string | undefined): string[] {
 }
 
 /** Read count, kept only for rereads (2 or more). */
-function parseReadCount(value: string | undefined): number | null {
+export function parseReadCount(value: string | undefined): number | null {
   const count = parseInt((value ?? '').trim(), 10);
   return Number.isFinite(count) && count >= 2 ? count : null;
 }
@@ -175,14 +175,14 @@ function parseReadCount(value: string | undefined): number | null {
 /**
  * Generate a unique ID for a book
  */
-function generateId(): string {
+export function generateId(): string {
   return `book_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
 /**
- * Process a single CSV row into a Book object
+ * Map one Goodreads row, or null when it has no title or author
  */
-function processRow(row: GoodreadsRow): Book | null {
+export function mapGoodreadsRow(row: GoodreadsRow): Book | null {
   const title = cleanText(row['Title']);
   const author = cleanText(row['Author']);
   
@@ -213,98 +213,3 @@ function processRow(row: GoodreadsRow): Book | null {
     genres: [],
   };
 }
-
-export interface ParseResult {
-  success: boolean;
-  books: Book[];
-  totalRows: number;
-  processedRows: number;
-  skippedRows: number;
-  errors: string[];
-}
-
-/**
- * Parse a Goodreads CSV file
- */
-export function parseGoodreadsCsv(file: File): Promise<ParseResult> {
-  return new Promise((resolve) => {
-    const result: ParseResult = {
-      success: false,
-      books: [],
-      totalRows: 0,
-      processedRows: 0,
-      skippedRows: 0,
-      errors: [],
-    };
-    
-    Papa.parse<GoodreadsRow>(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (parseResult) => {
-        result.totalRows = parseResult.data.length;
-        
-        for (let i = 0; i < parseResult.data.length; i++) {
-          try {
-            const book = processRow(parseResult.data[i]);
-            if (book) {
-              result.books.push(book);
-              result.processedRows++;
-            } else {
-              result.skippedRows++;
-            }
-          } catch (error) {
-            result.errors.push(`Row ${i + 1}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-            result.skippedRows++;
-          }
-        }
-        
-        result.success = result.books.length > 0;
-        resolve(result);
-      },
-      error: (error) => {
-        result.errors.push(`Parse error: ${error.message}`);
-        resolve(result);
-      },
-    });
-  });
-}
-
-/**
- * Parse CSV content from a string (useful for testing)
- */
-export function parseGoodreadsCsvString(csvContent: string): ParseResult {
-  const result: ParseResult = {
-    success: false,
-    books: [],
-    totalRows: 0,
-    processedRows: 0,
-    skippedRows: 0,
-    errors: [],
-  };
-  
-  const parseResult = Papa.parse<GoodreadsRow>(csvContent, {
-    header: true,
-    skipEmptyLines: true,
-  });
-  
-  result.totalRows = parseResult.data.length;
-  
-  for (let i = 0; i < parseResult.data.length; i++) {
-    try {
-      const book = processRow(parseResult.data[i]);
-      if (book) {
-        result.books.push(book);
-        result.processedRows++;
-      } else {
-        result.skippedRows++;
-      }
-    } catch (error) {
-      result.errors.push(`Row ${i + 1}: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      result.skippedRows++;
-    }
-  }
-  
-  result.success = result.books.length > 0;
-  return result;
-}
-

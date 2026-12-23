@@ -10,7 +10,7 @@ import { ImportProgressDisplay } from '@/components/upload/import-progress';
 import { ExportGuideButton } from '@/components/home/export-guide';
 import { ReadwiseConnect } from '@/components/home/readwise-connect';
 import { EXAMPLE_PREVIEWS, DEMO_BOOKS, DEMO_ANALYSIS } from '@/lib/demo-data';
-import { parseGoodreadsCsv } from '@/lib/csv-parser';
+import { parseLibraryCsv } from '@/lib/library-csv';
 import { calculateStats } from '@/lib/stats';
 import { saveBooks, saveSessions, clearBooks, clearAnalysis, loadDemoData, clearDemoData } from '@/lib/storage';
 import {
@@ -133,7 +133,7 @@ export default function HomePage() {
     setProgress({ stage: 'parsing', current: 0, total: 0, message: 'Reading CSV file...' });
 
     try {
-      const result = await parseGoodreadsCsv(file);
+      const result = await parseLibraryCsv(file);
 
       if (!result.success) {
         setProgress({ stage: 'error', current: 0, total: 0, message: result.errors[0] || 'Failed to parse CSV file' });
@@ -149,7 +149,7 @@ export default function HomePage() {
 
       if (finishImport(result.books, null)) {
         const readCount = result.books.filter(b => b.exclusiveShelf === 'read').length;
-        track('csv_uploaded', { totalBooks: result.books.length, booksRead: readCount });
+        track('csv_uploaded', { source: result.source, totalBooks: result.books.length, booksRead: readCount });
       }
     } catch (error) {
       console.error('Import error:', error);

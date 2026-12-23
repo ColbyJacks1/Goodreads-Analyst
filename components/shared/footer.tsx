@@ -13,7 +13,7 @@ export function Footer() {
           Your CSV stays in your browser. AI features send your titles, authors, ratings, dates and
           review text (shortened) to Google Gemini to generate insights. Google may use data sent
           through its free API to improve its products. We don&apos;t store your library.
-          Not affiliated with Goodreads or Amazon.
+          Not affiliated with Goodreads, Amazon or StoryGraph.
         </p>
         <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
           <div className="text-center md:text-left">

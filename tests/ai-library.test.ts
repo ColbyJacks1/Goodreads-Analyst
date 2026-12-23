@@ -184,7 +184,7 @@ describe('capLibrary', () => {
 
 describe('formatLibrary', () => {
   const text = formatLibrary(capLibrary(promptBooks).books);
-  const headerLines = formatLibrary([]).split('\n').length;
+  const headerLines = text.split('\n').findIndex(line => line.startsWith('READ | '));
   const lines = text.split('\n').slice(headerLines);
 
   it('lists read books newest first, then currently reading, then to-read', () => {

@@ -113,9 +113,10 @@ export default function StatsPage() {
           tileTitleClassName="lg:text-[96px]"
         >
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            <MiniStat label="Pages" value={stats.totalPages.toLocaleString()} />
-            <MiniStat label="Per book" value={stats.averagePages.toLocaleString()} />
-            <MiniStat label="Authors" value={stats.uniqueAuthors.toLocaleString()} className="hidden lg:block" />
+            {/* StoryGraph exports have no page counts */}
+            {stats.totalPages > 0 && <MiniStat label="Pages" value={stats.totalPages.toLocaleString()} />}
+            {stats.totalPages > 0 && <MiniStat label="Per book" value={stats.averagePages.toLocaleString()} />}
+            <MiniStat label="Authors" value={stats.uniqueAuthors.toLocaleString()} className={stats.totalPages > 0 ? 'hidden lg:block' : undefined} />
             <MiniStat label="Genres" value={stats.uniqueGenres.toLocaleString()} />
           </div>
         </StorySection>
@@ -126,7 +127,7 @@ export default function StatsPage() {
           tone="white"
           eyebrow="Year by year"
           title={t.year ?? 'No read dates yet'}
-          sub={months.length > 0 ? `Books finished each month, ${monthName(months[0].key)} to ${monthName(months[11].key)}.` : 'Add read dates on Goodreads to see this.'}
+          sub={months.length > 0 ? `Books finished each month, ${monthName(months[0].key)} to ${monthName(months[11].key)}.` : 'Add read dates where you track your books, then import again.'}
           gridClassName="lg:col-span-2 lg:col-start-1 lg:row-start-2"
         >
           {months.length > 0 && (
@@ -177,7 +178,7 @@ export default function StatsPage() {
           tone="mint"
           eyebrow="Pace"
           title={t.pace ? `${t.pace}.` : 'No pace data yet'}
-          sub={t.pace ? `From ${stats.readingPace.fromStartDates ? 'starting' : 'adding'} a book to finishing it, across ${plural(stats.readingPace.booksWithPaceData, 'book')}.` : 'Needs books with both an added date and a read date.'}
+          sub={t.pace ? `From ${stats.readingPace.fromStartDates ? 'starting' : 'adding'} a book to finishing it, across ${plural(stats.readingPace.booksWithPaceData, 'book')}.` : 'Needs books with a read date and a start or added date.'}
           gridClassName="lg:col-start-4 lg:row-start-1"
         >
           {(fastestRead || showSlowest) && (
@@ -193,8 +194,8 @@ export default function StatsPage() {
           id="decades"
           tone="white"
           eyebrow="When they were written"
-          title={t.decade ?? 'No publication years yet'}
-          sub={averageYear > 0 ? <span className="lg:hidden">Your average book came out in {averageYear}.</span> : undefined}
+          title={t.decade ?? 'No publication years'}
+          sub={averageYear > 0 ? <span className="lg:hidden">Your average book came out in {averageYear}.</span> : 'Your import did not include publication years.'}
           gridClassName="lg:col-start-4 lg:row-start-2"
         >
           {decadeItems.length > 0 && (

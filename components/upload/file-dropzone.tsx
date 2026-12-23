@@ -99,11 +99,11 @@ export function FileDropzone({ onFileSelect, disabled = false }: FileDropzonePro
             <Upload className="size-7" aria-hidden="true" />
           )}
         </span>
-        <span className="font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-[28px]">
-          {isDragActive ? 'Let go to upload' : 'Drop your Goodreads CSV'}
+        <span className="text-balance font-display text-2xl font-extrabold tracking-[-0.03em] sm:text-[28px]">
+          {isDragActive ? 'Let go to upload' : 'Drop your Goodreads or StoryGraph CSV'}
         </span>
         <span className="mt-2 text-[15px] text-ink-muted">
-          or click to pick it. It never leaves your browser.
+          or click to pick it. The file stays in your browser. Titles, ratings and reviews go to Google Gemini.
         </span>
 
         <input

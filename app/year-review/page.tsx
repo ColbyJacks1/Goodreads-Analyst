@@ -130,7 +130,7 @@ export default function YearReviewPage() {
         <Tile tone="sun">
           <h1 className="text-[32px] font-extrabold leading-tight">No read dates yet</h1>
           <p className="mt-2 text-base">
-            Your export has no dates read, so there is no year to look back on. Add dates on Goodreads and upload your file again.
+            Your library has no dates read, so there is no year to look back on. Add the dates where you track your books, then import again.
           </p>
         </Tile>
       </div>
