@@ -1,0 +1,396 @@
+<template id="world-tpl">
+  <div data-composition-id="world-comp" data-width="1080" data-height="1920" data-duration="25.00">
+    <style>
+      @font-face { font-family: "Bric"; font-weight: 800; src: url("../assets/media/bricolage-800.woff2") format("woff2"); }
+      @font-face { font-family: "Bric"; font-weight: 600; src: url("../assets/media/bricolage-600.woff2") format("woff2"); }
+      #film { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+    </style>
+    <canvas id="film" width="1080" height="1920" data-layout-allow-overflow data-layout-allow-occlusion></canvas>
+    <script>
+    (function () {
+      const W = 1080, H = 1920, PI = Math.PI;
+      const PAPER = "#FFF8EE", INK = "#1B1A1F", CORAL = "#FF7A59", SUN = "#FFD23F", MINT = "#9FE3C9", LILAC = "#C9B8FF", SAND = "#F3EADB", WHITE = "#FFFFFF";
+      const TONES = [CORAL, SUN, MINT, LILAC];
+      const c = document.getElementById("film").getContext("2d");
+
+      // ---- math ----
+      const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+      const pr = (t, a, b) => clamp((t - a) / (b - a));
+      const lerp = (a, b, p) => a + (b - a) * p;
+      const inC = p => p * p * p, outC = p => 1 - Math.pow(1 - p, 3), ioC = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      const outB = p => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2);
+      const ring = (t, t0, f = 5, d = 6) => t < t0 ? 0 : Math.sin((t - t0) * f * 2 * PI) * Math.exp(-(t - t0) * d);
+      const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+      const beat = t => Math.exp(-((t % .5) * 7));   // 120 bpm pulse
+
+      // ---- drawing kit ----
+      function rr(x, y, w, h, r, fill, lw = 8) {
+        c.beginPath(); c.roundRect(x, y, w, h, r);
+        if (fill) { c.fillStyle = fill; c.fill(); }
+        if (lw) { c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); }
+      }
+      function circ(x, y, r, fill, lw = 8) {
+        c.beginPath(); c.arc(x, y, Math.max(0, r), 0, 2 * PI);
+        if (fill) { c.fillStyle = fill; c.fill(); }
+        if (lw) { c.lineWidth = lw; c.strokeStyle = INK; c.stroke(); }
+      }
+      function at(x, y, rot, sx, sy, fn) { c.save(); c.translate(x, y); if (rot) c.rotate(rot); c.scale(sx, sy); fn(); c.restore(); }
+      function font(size, wt = 800) { c.font = `${wt} ${size}px Bric, sans-serif`; c.letterSpacing = (-size * .03).toFixed(1) + "px"; }
+      function txt(s, x, y, size, o = {}) {
+        font(size, o.wt || 800); c.textAlign = o.align || "center"; c.textBaseline = o.base || "alphabetic"; c.fillStyle = o.color || INK;
+        c.fillText(s, x, y);
+      }
+      // Lines of text that slam in one word at a time. A word in *stars* gets a highlight.
+      function slam(lines, x, y, size, t, t0, o = {}) {
+        const lh = o.lh || size * 1.04, step = o.step || .05; let k = 0;
+        lines.forEach((ln, li) => {
+          font(size); const words = ln.split(" "), sp = c.measureText(" ").width;
+          const ws = words.map(w => c.measureText(w.replace(/\*/g, "")).width);
+          const tot = ws.reduce((a, b) => a + b, 0) + sp * (words.length - 1);
+          let cx = o.align === "left" ? x : x - tot / 2;
+          words.forEach((w, i) => {
+            const p = pr(t, t0 + k * step, t0 + k * step + .16); k++;
+            if (p > 0) {
+              const s = lerp(1.9, 1, outC(p)), hl = w.includes("*");
+              c.save(); c.globalAlpha = clamp(p * 3); c.translate(cx + ws[i] / 2, y + li * lh - size * .33); c.scale(s, s);
+              if (hl) { c.fillStyle = o.hl || SUN; c.fillRect(-ws[i] / 2 - sp * .55, -size * .48, ws[i] + sp * 1.1, size * .98); }
+              txt(w.replace(/\*/g, ""), 0, size * .33, size, { color: o.color });
+              c.restore();
+            }
+            cx += ws[i] + sp;
+          });
+        });
+      }
+      // Two eyes. lid 0 open, 1 shut.
+      function eyes(x, y, r, lx, ly, lid, skin, gap = 1.12) {
+        [-1, 1].forEach(s => {
+          const ex = x + s * r * gap;
+          c.save(); circ(ex, y, r, WHITE, 0); c.beginPath(); c.arc(ex, y, r, 0, 2 * PI); c.clip();
+          circ(ex + lx * r * .42, y + ly * r * .42, r * .5, INK, 0); circ(ex + lx * r * .42 - r * .16, y + ly * r * .42 - r * .18, r * .15, WHITE, 0);
+          if (lid > 0) { c.fillStyle = skin; c.fillRect(ex - r, y - r, 2 * r, 2 * r * lid); c.fillStyle = INK; c.fillRect(ex - r, y - r + 2 * r * lid - r * .1, 2 * r, r * .2); }
+          c.restore(); circ(ex, y, r, null, Math.max(3, r * .17));
+        });
+      }
+      const blink = (t, seed) => { const q = (t * .7 + rnd(seed) * 3) % 1.6; return q < .12 ? 1 : 0; };
+      // Upright spine, origin at bottom centre.
+      function spine(w, h, col, title, o = {}) {
+        rr(-w / 2, -h, w, h, Math.min(14, w * .2), col, o.lw || 6);
+        c.fillStyle = INK; const b = o.lw || 6;
+        c.fillRect(-w / 2, -h + h * .07, w, b * .8); c.fillRect(-w / 2, -h * .075, w, b * .8);
+        if (title) {
+          c.save(); c.translate(0, -h * (o.eyes ? .43 : .5)); c.rotate(-PI / 2); let s = o.size || w * .46; font(s);
+          const room = h * (o.eyes ? .62 : .8), m = c.measureText(title).width; if (m > room) s *= room / m;
+          txt(title, 0, 0, s, { base: "middle" }); c.restore();
+        }
+        if (o.eyes) eyes(0, -h * .84, w * .19 * o.eyes, o.lx || 0, o.ly || 0, o.lid || 0, col);
+      }
+      // Book lying flat, spine to camera, origin bottom centre.
+      function flat(w, h, col, title, size, o = {}) {
+        rr(-w / 2, -h, w, h, Math.min(26, h * .22), col, o.lw || 9);
+        c.fillStyle = INK; c.fillRect(-w / 2 + w * .055, -h, 7, h); c.fillRect(w / 2 - w * .055 - 7, -h, 7, h);
+        if (title) txt(title, o.tx || 0, -h / 2 + size * .04, size, { base: "middle" });
+      }
+      // Cobweb in a corner. dx, dy point into the web.
+      function web(x, y, dx, dy, size, p) {
+        if (p <= 0) return;
+        c.save(); c.translate(x, y); c.scale(dx, dy); c.strokeStyle = INK; c.lineWidth = 4; c.lineCap = "round";
+        for (let i = 0; i <= 4; i++) { const a = i / 4 * PI / 2, L = size * (i % 2 ? .86 : 1) * clamp(p * 1.6); c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * L, Math.sin(a) * L); c.stroke(); }
+        for (let r = 1; r <= 4; r++) {
+          if (p < r * .2) continue; const R = size * r * .21; c.beginPath();
+          for (let i = 0; i < 4; i++) { const a = i / 4 * PI / 2, b = (i + 1) / 4 * PI / 2, m = (a + b) / 2; if (!i) c.moveTo(R, 0); c.quadraticCurveTo(Math.cos(m) * R * .78, Math.sin(m) * R * .78, Math.cos(b) * R, Math.sin(b) * R); }
+          c.stroke();
+        }
+        c.restore();
+      }
+      function spider(x, top, y, s, t) {
+        c.strokeStyle = INK; c.lineWidth = 4; c.beginPath(); c.moveTo(x, top); c.lineTo(x, y); c.stroke();
+        for (let i = 0; i < 4; i++) [-1, 1].forEach(d => { const k = Math.sin(t * 14 + i) * 5; c.lineWidth = 6; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + d * s * 1.5, y - s * .9 + i * s * .5 + k, x + d * s * 1.75, y + s * .1 + i * s * .42 + k); c.stroke(); });
+        circ(x, y, s, INK, 0); eyes(x, y + s * .15, s * .33, 0, .3, blink(t, 3), INK);
+      }
+      function puffs(x, y, t, t0, spread, n = 12) {
+        const p = pr(t, t0, t0 + .55); if (p <= 0 || p >= 1) return;
+        for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, d = outC(p) * spread * (.5 + rnd(i) * .7); circ(x + s * d, y - rnd(i + 9) * 90 * p - 10, (1 - p) * (26 + rnd(i + 4) * 34), WHITE, 6); }
+      }
+      function rays(cx, cy, n, rot, col, R = 1700) {
+        c.fillStyle = col; for (let i = 0; i < n; i++) { const a = rot + i / n * 2 * PI, w = PI / n / 1.0; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); c.lineTo(cx + Math.cos(a + w) * R, cy + Math.sin(a + w) * R); c.fill(); }
+      }
+      function flames(t, base, h, col, seed, n = 7) {
+        const w = W / (n - 1); c.beginPath(); c.moveTo(-80, H + 40); c.lineTo(-80, base);
+        for (let i = 0; i < n; i++) {
+          const x = i * w, k = h * (.55 + .45 * rnd(i + seed)) * (.8 + .2 * Math.sin(t * (7 + rnd(i) * 5) + i * 2 + seed)), sway = Math.sin(t * 5 + i * 1.7 + seed) * 34;
+          c.bezierCurveTo(x - w * .5, base - k * .4, x - w * .26 + sway * .3, base - k * .66, x + sway, base - k);
+          c.bezierCurveTo(x + w * .26 + sway * .3, base - k * .66, x + w * .5, base - k * .4, x + w * .5, base);
+        }
+        c.lineTo(W + 80, H + 40); c.closePath(); c.fillStyle = col; c.fill(); c.lineWidth = 9; c.strokeStyle = INK; c.stroke();
+      }
+      function bookIcon(x, y, s, col = INK, lw = 9) {
+        c.save(); c.translate(x, y); c.scale(s, s); c.lineWidth = lw / s; c.strokeStyle = col; c.lineJoin = c.lineCap = "round";
+        c.beginPath(); c.moveTo(0, -.55); c.bezierCurveTo(-.3, -.8, -.7, -.8, -1, -.72); c.lineTo(-1, .62); c.bezierCurveTo(-.7, .55, -.3, .55, 0, .8);
+        c.bezierCurveTo(.3, .55, .7, .55, 1, .62); c.lineTo(1, -.72); c.bezierCurveTo(.7, -.8, .3, -.8, 0, -.55); c.lineTo(0, .8); c.stroke(); c.restore();
+      }
+
+      // The 28 books marked read in the demo library, with page counts.
+      const READ = [["The Great Gatsby", 180], ["To Kill a Mockingbird", 324], ["The Kite Runner", 371], ["Dune", 688], ["Project Hail Mary", 496], ["The Three-Body Problem", 400], ["The Name of the Wind", 662], ["Piranesi", 272], ["Sapiens", 443], ["Thinking, Fast and Slow", 499], ["Atomic Habits", 320], ["The Silent Patient", 336], ["Gone Girl", 419], ["Educated", 334], ["The Midnight Library", 304], ["A Man Called Ove", 337], ["The Overstory", 502], ["Station Eleven", 333], ["1984", 328], ["Brave New World", 288], ["The Alchemist", 208], ["The Book Thief", 552], ["Circe", 393], ["The Song of Achilles", 378], ["Never Let Me Go", 288], ["The Road", 287], ["Slaughterhouse-Five", 275], ["Where the Crawdads Sing", 384]];
+      const tone = i => TONES[(i * 7 + (i >> 2)) % 4];
+
+      // ===== 1. The hook =====
+      function s1(t) {
+        c.fillStyle = SUN; c.fillRect(0, 0, W, H);
+        rays(540, 1100, 14, t * .12, "#FFDD6B");
+        const hit = .22, sq = ring(t, hit, 4, 7), shake = ring(t, hit, 14, 9) * 22;
+        c.save(); c.translate(shake * .6, shake);
+        c.translate(540, 1100); const push = 1 + .07 * pr(t, .4, 3.4); c.scale(push, push); c.translate(-540, -1100);
+        // table
+        c.fillStyle = CORAL; c.fillRect(-100, 1560, W + 200, 500); c.fillStyle = INK; c.fillRect(-100, 1556, W + 200, 11);
+        rr(300, 1650, 480, 130, 26, WHITE, 10); txt("To-read pile", 540, 1719, 66, { base: "middle" });
+        // the rest of the to-read pile
+        at(556, 1556, 0, 1 + sq * .07, 1 - sq * .12, () => flat(720, 190, LILAC, "The Brothers Karamazov", 49));
+        at(520, 1556 - 190 * (1 - sq * .12), -.012 + sq * .03, 1 + sq * .07, 1 - sq * .12, () => flat(640, 170, MINT, "House of Leaves", 60));
+        // the brick itself
+        const y = lerp(940, 1196 + sq * 40, t < hit ? inC(pr(t, -.1, hit)) : 1), judge = pr(t, 1.5, 1.75);
+        at(540, y, (t < hit ? .1 * (1 - pr(t, 0, hit)) : ring(t, hit, 3, 6) * .04), 1 + sq * .06, 1 - sq * .16, () => {
+          flat(960, 400, CORAL, "Infinite Jest", 146, { lw: 11 });
+          const lookUp = t < 1.2 ? -.9 : 0;
+          if (t > .3) { rr(-190, -520, 380, 128, 64, CORAL, 11); c.fillStyle = CORAL; c.fillRect(-180, -412, 360, 20); eyes(0, -456, 50, Math.sin(t * 3) * .25 * (1 - judge), lookUp * (1 - judge), .46 * judge + (1 - judge) * blink(t, 1), CORAL, 1.35); }
+          web(-470, -390, 1, 1, 200, pr(t, 1.7, 2.6)); web(470, -6, -1, -1, 170, pr(t, 1.9, 2.8));
+        });
+        puffs(540, 1200, t, hit, 620, 16);
+        if (t > 2) spider(850, 600, lerp(600, 716, outB(pr(t, 2.0, 2.6))) + Math.sin(t * 4) * 12, 36, t);
+        c.restore();
+        // words
+        const out = pr(t, 1.36, 1.5);
+        if (out < 1) { c.save(); c.translate(0, shake - inC(out) * 700); txt("Your to-read", 540, 300, 150); txt("list includes", 540, 446, 150); c.restore(); }
+        slam(["We both know", "that's *never*", "*happening.*"], 540, 286, 138, t, 1.5, { hl: WHITE, step: .09 });
+      }
+
+      // ===== 2. The shelf =====
+      function s2(t) {
+        c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+        for (let i = 0; i < 7; i++) { c.fillStyle = SAND; c.fillRect(i * 180 + 40, 0, 60, H); }
+        const z = 1 + .06 * pr(t, .3, 2.2) + 1.6 * inC(pr(t, 2.25, 2.6)); c.save(); c.translate(540, 1050); c.scale(z, z); c.translate(-540, -1050);
+        rr(40, 700, 1000, 1040, 30, WHITE, 12);
+        [1160, 1640].forEach(y => rr(40, y, 1000, 44, 0, CORAL, 10));
+        const wake = 1.5;
+        for (let i = 0; i < 28; i++) {
+          const row = i < 14 ? 0 : 1, k = i % 14, base = row ? 1640 : 1160, land = .12 + (i * 11 % 28) * .044 + .2;
+          const w = 58 + (READ[i][1] / 688) * 9, h = 340 + rnd(i) * 70, x = 86 + k * 69.8;
+          const p = pr(t, land - .24, land), sq = ring(t, land, 5, 9), hop = i % 2 ? beat(t + .25) : beat(t); if (p <= 0) continue;
+          const wk = pr(t, wake + (k % 7) * .03, wake + .1 + (k % 7) * .03), lk = t < 1.95 ? Math.sin(t * 11 + (row ? 1 : 0)) * .9 : 0;
+          at(x, lerp(-260, base - 5, inC(p)) - hop * 9 * wk, (1 - p) * (rnd(i + 5) - .5) * .7, 1 + sq * .12, 1 - sq * .14, () =>
+            spine(w, h, tone(i), READ[i][0], { eyes: 1, lid: Math.max(1 - outB(wk), blink(t, i)) > .5 ? 1 : 0, lx: lk, ly: t < 1.95 ? 0 : .15, size: 29 }));
+        }
+        c.restore();
+        c.save(); const o = inC(pr(t, 2.3, 2.55)); c.globalAlpha = 1 - o; c.translate(0, -300 * o);
+        slam(["What does your", "bookshelf say", "about *you?*"], 540, 300, 126, t, .15, { step: .11 }); c.restore();
+      }
+
+      // ===== 3. Genre lanes =====
+      const LANE = [168, 416, 664, 912];
+      const laneX = t => { const seq = [1, 3, 0, 2, 1, 3, 0, 2], q = (t + .3) / .42, i = Math.floor(q); return lerp(LANE[seq[(i + 8) % 8]], LANE[seq[(i + 9) % 8]], ioC(clamp((q - i) * 1.35))); };
+      function s3(t) {
+        c.fillStyle = "#35333C"; c.fillRect(0, 0, W, H);
+        const v = 1500, sc = t * v;
+        c.fillStyle = MINT; c.fillRect(0, 0, 34, H); c.fillRect(W - 34, 0, 34, H); c.fillStyle = INK; c.fillRect(34, 0, 10, H); c.fillRect(W - 44, 0, 10, H);
+        c.fillStyle = PAPER; [292, 540, 788].forEach(x => { for (let y = -240 + sc % 240; y < H; y += 240) c.fillRect(x - 8, y, 16, 130); });
+        ["FANTASY", "FICTION", "SCI-FI", "THRILLER"].forEach((g, i) => { for (let k = -1; k < 3; k++) { const y = ((k * 1000 + i * 260 + sc) % 3000 + 3000) % 3000 - 500; at(LANE[i], y, 0, 1, 1.7, () => txt(g, 0, 0, 48, { color: PAPER })); } });
+        // skid marks follow the exact path the book took
+        const cy = 1330;
+        [-62, 62].forEach(o => { c.strokeStyle = INK; c.lineWidth = 26; c.lineCap = "round"; c.beginPath(); for (let k = 0; k <= 26; k++) { const tt = t - k * .018; const x = laneX(tt) + o, y = cy + 120 + k * .018 * v; k ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); });
+        const x = laneX(t), dx = laneX(t + .02) - laneX(t - .02), rot = clamp(dx * .011, -.6, .6);
+        at(x, cy, rot, 1.12, 1.12, () => {
+          [[-104, -92], [104, -92], [-104, 100], [104, 100]].forEach(([a, b]) => at(a, b, b < 0 ? rot * .5 : 0, 1, 1, () => rr(-17, -38, 34, 76, 12, INK, 0)));
+          c.globalAlpha = .28; c.fillStyle = SUN; [-60, 60].forEach(a => { c.beginPath(); c.moveTo(a - 14, -150); c.lineTo(a - 90, -470); c.lineTo(a + 90, -470); c.lineTo(a + 14, -150); c.fill(); }); c.globalAlpha = 1;
+          rr(-96, -156, 192, 320, 24, CORAL, 9); c.fillStyle = INK; c.fillRect(-66, -156, 7, 320);
+          rr(-46, 96, 122, 44, 12, WHITE, 6); txt("28", 15, 119, 40, { base: "middle" });
+          eyes(15, -48, 38, clamp(-dx * .03, -1, 1), -.4, 0, CORAL); c.fillStyle = INK; c.beginPath(); c.ellipse(15, 34, 24, 16 + 8 * Math.sin(t * 24), 0, 0, 2 * PI); c.fill();
+        });
+        // app-style roast tile
+        const p = pr(t, .02, .2), s = lerp(1.7, 1, outC(p)); c.save(); c.globalAlpha = clamp(p * 3);
+        at(540, 450, -.03 + ring(t, .2, 6, 8) * .03 + Math.sin(t * 3) * .006, s, s, () => {
+          rr(-480, -250, 960, 480, 56, SUN, 11);
+          slam(["28 books read", "and you still can't", "pick a *genre* *lane.*"], 0, -92, 106, t, .12, { hl: WHITE, step: .055, lh: 132 });
+        }); c.restore();
+      }
+
+      // ===== 4. The scream =====
+      function s4(t) {
+        c.fillStyle = CORAL; c.fillRect(0, 0, W, H);
+        const jx = Math.sin(t * 71) * 7, jy = Math.cos(t * 63) * 7, op = Math.max(0, outB(pr(t, .05, .28))) * (.86 + .14 * Math.sin(t * 38));
+        rays(540, 1240, 16, t * .5, "#FF9478");
+        for (let i = 0; i < 4; i++) { const p = (t * 1.6 + i / 4) % 1; c.globalAlpha = 1 - p; circ(540, 1290, 200 + p * 900, null, 16); c.globalAlpha = 1; }
+        at(540 + jx, 1760 + jy, Math.sin(t * 50) * .012, 1 + .03 * op, 1 + .05 * op, () => {
+          [-1, 1].forEach(s => { c.strokeStyle = INK; c.lineWidth = 26; c.lineCap = "round"; c.beginPath(); c.moveTo(s * 300, -300); c.quadraticCurveTo(s * 480, -420, s * (430 + jx), -680 + jy * 3); c.stroke(); });
+          rr(-318, -830, 660, 850, 40, WHITE, 12); for (let i = 0; i < 4; i++) { c.fillStyle = INK; c.fillRect(326, -790 + i * 4, 0, 0); }
+          rr(-340, -850, 640, 850, 44, LILAC, 12); c.fillStyle = INK; c.fillRect(-272, -850, 9, 850);
+          eyes(20, -660, 88, 0, -.3, 0, LILAC, 1.25);
+          c.save(); c.beginPath(); c.ellipse(20, -300, 190 * (.6 + .4 * op), 210 * op, 0, 0, 2 * PI); c.fillStyle = INK; c.fill(); c.clip(); c.fillStyle = CORAL; c.beginPath(); c.ellipse(20, -300 + 190 * op, 150, 120, 0, 0, 2 * PI); c.fill(); c.fillStyle = WHITE; c.fillRect(-90, -300 - 215 * op, 220, 62); c.restore();
+        });
+        const e = pr(t, 0, .18); c.save(); c.globalAlpha = e; txt("Your reading list screams", 540, 214, 70); c.restore();
+        const p = pr(t, .16, .34), s = lerp(.2, 1, outB(p)) * (1 + .012 * Math.sin(t * 44));
+        if (p > 0) at(540 + jx * .6, 520 + jy * .6 + (1 - p) * 500, .02, s, s, () => {
+          c.beginPath(); c.roundRect(-480, -260, 960, 500, 60); c.fillStyle = WHITE; c.fill(); c.lineWidth = 11; c.strokeStyle = INK; c.stroke();
+          c.beginPath(); c.moveTo(-60, 234); c.lineTo(0, 330); c.lineTo(70, 234); c.fillStyle = WHITE; c.fill(); c.beginPath(); c.moveTo(-60, 240); c.lineTo(0, 330); c.lineTo(70, 240); c.stroke();
+          slam(["\u201CI took one", "philosophy class and", "*never recovered.*\u201D"], 0, -96, 91, t, .24, { step: .07, lh: 134 });
+        });
+      }
+
+      // ===== 5. Still there in 2030 =====
+      function s5(t) {
+        const day = .5 + .5 * Math.cos(t * 9), night = 1 - day;
+        c.fillStyle = MINT; c.fillRect(0, 0, W, H); c.globalAlpha = night * .4 * (1 - pr(t, 1.7, 1.9)); c.fillStyle = "#4C3FA0"; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+        const T = Math.min(t, 1.75), a = T * 9 - PI / 2;   // sun and moon race over the shelf
+        [0, PI].forEach((o, k) => { const x = 540 + Math.sin(a + o + PI / 2) * 620, y = 1230 - Math.cos(a + o + PI / 2) * 330; if (t < 1.9) { circ(x, y, 92, k ? WHITE : SUN, 9); if (k) { circ(x + 26, y - 20, 16, SAND, 5); circ(x - 30, y + 24, 22, SAND, 5); } } });
+        // odometer
+        const yr = clamp((t - .75) / .95, 0, 1) * 4, sh = ring(t, 1.72, 9, 7) * 16;
+        const op = outB(pr(t, .55, .75));
+        if (op > 0) at(540, 830 + sh, 0, op, op, () => {
+          ["2", "0", "", ""].forEach((d, i) => {
+            const x = -375 + i * 250; rr(x - 112, -150, 224, 300, 34, WHITE, 11); c.save(); c.beginPath(); c.roundRect(x - 106, -144, 212, 288, 30); c.clip();
+            if (i < 2) txt(d, x, 6, 270, { base: "middle" });
+            else { const seq = i === 3 ? ["6", "7", "8", "9", "0"] : ["2", "2", "2", "2", "3"], q = Math.floor(yr), f = ioC(clamp((yr - q) * 1.6)), same = seq[q] === seq[Math.min(4, q + 1)]; const off = same ? 0 : f * 300; txt(seq[q], x, 6 - off, 270, { base: "middle" }); if (!same) txt(seq[q + 1], x, 306 - off, 270, { base: "middle" }); }
+            c.restore();
+          });
+        });
+        // the book has not moved
+        rr(-40, 1610, W + 80, 56, 0, CORAL, 11);
+        const nod = Math.sin(t * 2) * .01;
+        at(540, 1606, nod, 1 + .012 * Math.sin(t * 6), 1 - .012 * Math.sin(t * 6), () => {
+          rr(-250, -560, 500, 560, 36, CORAL, 12); c.fillStyle = INK; c.fillRect(-250, -522, 500, 8); c.fillRect(-250, -42, 500, 8);
+          txt("Infinite", 0, -190, 118); txt("Jest", 0, -82, 118);
+          const shut = clamp(.3 + t * .22 + (t > 1.75 ? -.5 : 0), 0, .8); eyes(0, -410, 66, t > 1.75 ? 0 : -.6, .1, shut, CORAL, 1.25);
+          c.fillStyle = SAND; c.strokeStyle = INK; c.lineWidth = 8; const d = pr(t, .3, 1.8) * 34; c.beginPath(); c.moveTo(-256, -558); for (let i = 0; i <= 8; i++) c.quadraticCurveTo(-256 + (i - .5) * 64, -566 - d * (1 + rnd(i)), -256 + i * 64, -560 - d * .3); c.closePath(); if (d > 3) { c.fill(); c.stroke(); }
+        });
+        web(0, 1604, 1, -1, 420, pr(t, .3, 1.5)); web(W, 1604, -1, -1, 440, pr(t, .5, 1.7)); web(784, 1068, -1, 1, 110, pr(t, .8, 1.8));
+        spider(938, 960, lerp(980, 1330, outB(pr(t, .9, 1.5))) + Math.sin(t * 5) * 14, 36, t);
+        slam(["That Infinite Jest", "on your to-read list?"], 540, 250, 100, t, .02, { step: .035, lh: 106 });
+        slam(["It'll still be there in"], 540, 575, 92, t, .5, { step: .05 });
+      }
+
+      // ===== 6. Reader card =====
+      function miniBooks(t, front, k0) {
+        for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI + t * 1.3, z = Math.sin(a); if ((z > 0) !== front) continue; const s = .72 + .32 * z; at(540 + Math.cos(a) * 610 * k0, 900 + z * (z > 0 ? 690 : 330) + Math.sin(t * 3 + i) * 26, Math.sin(t * 2 + i) * .3, s, s, () => { c.translate(0, 130); spine(84, 260, tone(i + 3), READ[(i * 5) % 28][0], { eyes: 1, lid: blink(t, i), lx: -Math.cos(a), ly: -.2 }); }); }
+      }
+      function s6(t) {
+        c.fillStyle = SUN; c.fillRect(0, 0, W, H); rays(540, 900, 14, t * .35, "#FFE07A");
+        const land = 1.1, k0 = outB(pr(t, 0, .5)); miniBooks(t, false, k0);
+        const ang = (1 - Math.pow(1 - pr(t, 0, land), 2.2)) * 5 * PI, cs = Math.cos(ang), back = cs > 0 && t < land, sx = Math.max(.02, Math.abs(cs));
+        const pop = 1 + ring(t, land, 3.5, 5) * .09 + (t < land ? -.14 : 0) + .035 * pr(t, land, 3.4), sk = Math.sin(ang) * .12, tilt = t > land ? Math.sin((t - land) * 2.2) * .03 : 0;
+        c.save(); c.translate(540, 900); c.transform(1, sk, 0, 1, 0, 0); c.rotate(tilt); c.scale(sx * pop * lerp(.3, 1, outC(pr(t, 0, .25))), pop * lerp(.3, 1, outC(pr(t, 0, .25))));
+        const CW = 830, CH = 1020;
+        if (back) { rr(-CW / 2, -CH / 2, CW, CH, 70, INK, 12); rr(-CW / 2 + 40, -CH / 2 + 40, CW - 80, CH - 80, 44, null, 0); c.strokeStyle = CORAL; c.lineWidth = 8; c.stroke(); circ(0, 0, 190, CORAL, 0); bookIcon(0, 0, 100, INK, 16); }
+        else {
+          rr(-CW / 2, -CH / 2, CW, CH, 70, LILAC, 13); c.clip();
+          rr(-240, -430, 480, 96, 48, WHITE, 8); txt("Your reader type", 0, -380, 52, { base: "middle", wt: 600 });
+          const n = pr(t, land - .1, land + .2); at(0, -120, 0, lerp(1.5, 1, outC(n)), lerp(1.5, 1, outC(n)), () => txt("INFJ", 0, 110, 330));
+          if (t > land) slam(["The", "Philosophical", "Adventurer"], 0, 134, 116, t, land + .25, { step: .14, lh: 116 });
+        }
+        c.restore(); miniBooks(t, true, k0);
+        for (let i = 0; i < 46; i++) { const p = pr(t, land, land + 1.9); if (p <= 0 || p >= 1) break; const a = rnd(i) * 2 * PI, v = 900 + rnd(i + 50) * 1100; at(540 + Math.cos(a) * v * outC(p), 900 + Math.sin(a) * v * outC(p) + 900 * p * p, t * 9 * (rnd(i) - .5), 1, Math.cos(t * 12 + i), () => rr(-17, -26, 34, 52, 6, [CORAL, MINT, WHITE, LILAC][i % 4], 5)); }
+      }
+
+      // ===== 7. Late night =====
+      function s7(t) {
+        c.fillStyle = INK; c.fillRect(0, 0, W, H);
+        for (let i = 0; i < 46; i++) { const s = 4 + 7 * rnd(i + 3) * (.5 + .5 * Math.sin(t * 8 + i * 2)); at(rnd(i) * W, rnd(i + 70) * 1300, PI / 4, 1, 1, () => { c.fillStyle = i % 3 ? WHITE : SUN; c.fillRect(-s / 2, -s / 2, s, s); }); }
+        const my = lerp(1500, 580, outB(pr(t, -.1, .45))); circ(540, my, 390 + 8 * beat(t), "#3A3645", 0); circ(540, my, 350, SUN, 0);
+        [[-220, -180, 40], [240, 130, 54], [-190, 200, 30], [170, -240, 26]].forEach(([x, y, r]) => circ(540 + x, my + y, r, "#F2BF1F", 0));
+        txt(Math.round(41 * outC(pr(t, .1, .6))) + "%", 540, my + 20, 300, { base: "middle" });
+        // wide awake under the blanket
+        const g = .85 + .15 * Math.sin(t * 20); c.globalAlpha = .3 * g; circ(540, 1590, 420, SUN, 0); c.globalAlpha = 1;
+        rr(130, 1400, 820, 260, 70, WHITE, 0);
+        at(540, 1660 + Math.sin(t * 6) * 6, Math.sin(t * 2.5) * .03, 1, 1, () => { rr(-160, -330, 320, 420, 30, CORAL, 10); eyes(0, -200, 68, Math.sin(t * 9) * .7, .5, blink(t + .4, 8), CORAL); });
+        c.beginPath(); c.moveTo(-20, H + 20); c.lineTo(-20, 1690); c.bezierCurveTo(200, 1580, 380, 1650, 540, 1640); c.bezierCurveTo(720, 1630, 880, 1580, W + 20, 1690); c.lineTo(W + 20, H + 20); c.fillStyle = LILAC; c.fill(); c.strokeStyle = INK; c.lineWidth = 10; c.stroke();
+        at(540, 1680 + Math.sin(t * 6) * 6, 0, 1, 1, () => { c.beginPath(); c.moveTo(0, 30); c.lineTo(-190, -10); c.lineTo(-190, -130); c.lineTo(0, -80); c.lineTo(190, -130); c.lineTo(190, -10); c.closePath(); c.fillStyle = MINT; c.fill(); c.lineWidth = 10; c.stroke(); c.beginPath(); c.moveTo(0, -80); c.lineTo(0, 30); c.stroke(); });
+        slam(["of your reading", "starts *after* *10pm.*"], 540, 1120, 112, t, .18, { color: WHITE, hl: CORAL, step: .06, lh: 122 });
+      }
+
+      // ===== 8. Year in books =====
+      function s8(t) {
+        c.fillStyle = LILAC; c.fillRect(0, 0, W, H);
+        for (let i = 0; i < 9; i++) { const y = ((i * 240 + t * 500) % 2160) - 200; c.fillStyle = "#D9CDFF"; c.fillRect(0, y, W, 110); }
+        const hh = 56; let done = 0;
+        for (let i = 0; i < 18; i++) {
+          const land = .1 + i * .033, p = pr(t, land - .16, land); if (p >= 1) done++; if (p <= 0) continue;
+          const w = 380 + READ[i][1] * .72, sway = Math.sin(t * 7 + i * .16) * i * 1.5;
+          at(540 + sway + (rnd(i + 2) - .5) * 60 + (i % 2 ? 1 : -1) * 1100 * (1 - outC(p)), 1890 - i * hh, Math.sin(t * 7 + i * .16) * .012, 1, 1 - ring(t, land, 5, 9) * .2, () => flat(w, hh, tone(i) === LILAC ? WHITE : tone(i), READ[i][0], 34, { lw: 7 }));
+        }
+        if (done) { const n = Math.min(17, done - 1), sw = Math.sin(t * 7 + n * .16) * n * 1.5; eyes(540 + sw, 1890 - done * hh - 34, 40, Math.sin(t * 10) * .6, -.2, 0, SUN); }
+        const pages = READ.slice(0, done).reduce((a, b) => a + b[1], 0), q = outB(pr(t, 0, .18));
+        at(540, 210, 0, q, q, () => { rr(-300, -62, 600, 124, 62, INK, 0); txt("Your 2026 in books", 0, 4, 62, { base: "middle", color: WHITE }); });
+        txt(done + " books.", 540, 480, 210); txt(pages.toLocaleString("en-US") + " pages.", 540, 664, 158);
+      }
+
+      // ===== 9. The pick =====
+      function s9(t) {
+        c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+        const y = lerp(2100, 900, outB(pr(t, -.05, .5))); rays(540, y, 12, t * .7, "#FFE9A3");
+        for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI + t * .9, r = 560 + 26 * Math.sin(t * 9 + i * 2); at(540 + Math.cos(a) * r, y + Math.sin(a) * r, a, 1, 1, () => rr(-50, -17, 100, 34, 17, CORAL, 8)); }
+        const s = 1 + .025 * beat(t);
+        at(540, y, Math.sin(t * 3) * .035, s, s, () => {
+          rr(-268, -390, 600, 800, 30, WHITE, 11); rr(-300, -410, 600, 800, 36, SUN, 12); c.fillStyle = INK; c.fillRect(-236, -410, 9, 800);
+          txt("Klara", 34, -200, 150); txt("and the", 34, -76, 116); txt("Sun", 34, 74, 176); txt("Kazuo Ishiguro", 34, 150, 52, { wt: 600 });
+          eyes(34, 268, 54, Math.sin(t * 5) * .5, -.2, blink(t + .3, 5), SUN, 1.25);
+        });
+        c.beginPath(); c.moveTo(-20, H + 20); c.lineTo(-20, 1560); c.bezierCurveTo(260, 1420, 520, 1480, 700, 1530); c.bezierCurveTo(860, 1570, 980, 1520, W + 20, 1450); c.lineTo(W + 20, H + 20); c.fillStyle = MINT; c.fill(); c.lineWidth = 11; c.strokeStyle = INK; c.stroke();
+        slam(["Picked *for* *you*"], 540, 270, 146, t, .08, { hl: SUN, step: .07 });
+        for (let i = 0; i < 6; i++) { const h = ring(t, .3 + i * .05, 3, 3) * 20; at(130 + i * 164, 1790 - Math.abs(h) - beat(t + (i % 2) * .25) * 24, (rnd(i) - .5) * .14, 1, 1, () => spine(100, 290, [CORAL, LILAC, WHITE, CORAL, LILAC, WHITE][i], ["Never Let Me Go", "Station Eleven", "The Overstory", "Dune", "Circe", "Piranesi"][i], { eyes: 1, lx: (540 - 130 - i * 164) / 600, ly: -.9, lid: blink(t, i + 20) })); }
+      }
+
+      // ===== 10. Get roasted =====
+      function s10(t) {
+        c.fillStyle = CORAL; c.fillRect(0, 0, W, H); rays(540, 1500, 16, t * .15, "#FF8C6E");
+        const sh = ring(t, 2, 12, 8) * 18; c.save(); c.translate(0, sh);
+        const up = outC(pr(t, -.05, .4)); c.save(); c.translate(0, (1 - up) * 700);
+        flames(t, 1620, 400, SUN, 3, 6); flames(t * 1.15, 1760, 330, "#FFA52E", 11, 7);
+        for (let i = 0; i < 16; i++) { const p = (t * .5 + rnd(i)) % 1; circ(rnd(i + 30) * W + Math.sin(t * 4 + i) * 20, 1500 - p * 200, (1 - p) * 13, SUN, 4); }
+        c.restore();
+        const jump = ring(t, 2, 2.2, 4);
+        for (let i = 0; i < 6; i++) {
+          const x = 96 + i * 118, land = .15 + i * .06, p = pr(t, land - .1, land + .16), hop = beat(t + (i % 2) * .25) * 30 + Math.max(0, jump) * 130; if (p <= 0) continue;
+          at(x, lerp(2350, 1850, outB(p)) - hop, Math.sin(t * 6 + i) * .04, 1, 1, () => spine(104, 330 + rnd(i + 6) * 60, [MINT, WHITE, LILAC, MINT, WHITE, LILAC][i], ["The Road", "Gone Girl", "Educated", "Sapiens", "1984", "Circe"][i], { eyes: 1, lx: t > 1.7 ? .9 : Math.sin(t * 3) * .5, ly: t > 1.6 && t < 2.05 ? -.9 : -.2, lid: blink(t, i + 40) }));
+        }
+        if (t > 1.7) { const p = inC(pr(t, 1.72, 2)), sq = ring(t, 2, 4, 7); at(900, lerp(-100, 1850, p), 0, 1 + sq * .1, 1 - sq * .14, () => { rr(-136, -430, 272, 430, 28, CORAL, 11); txt("Infinite", 0, -150, 66); txt("Jest", 0, -84, 66); eyes(0, -310, 44, -.2, 0, t > 2.1 ? .46 : 0, CORAL, 1.3); web(-134, -428, 1, 1, 110, pr(t, 2.2, 2.9)); web(134, -4, -1, -1, 100, pr(t, 2.3, 3)); }); puffs(900, 1850, t, 2, 260, 10); }
+        c.restore();
+        // brand line, then the ask
+        const b = outB(pr(t, .05, .3)); at(540, 214, 0, b, b, () => { circ(-318, 0, 50, SUN, 8); bookIcon(-318, 0, 24, INK, 6); txt("Goodreads Analyzer", -246, 4, 68, { align: "left", base: "middle" }); });
+        slam(["Get", "roasted."], 540, 490, 262, t, .1, { step: .18, lh: 220 });
+        const q = pr(t, .5, .72), qs = lerp(1.6, 1, outC(q)); c.save(); c.globalAlpha = clamp(q * 3); at(540, 862, -.035, qs, qs, () => { rr(-316, -82, 632, 164, 82, SUN, 10); txt("No signup.", 0, 4, 116, { base: "middle" }); }); c.restore();
+        const u = outB(pr(t, .7, .98)), us = u * (1 + .018 * beat(t)); at(540, 1066, 0, us, us, () => { rr(-480, -72, 960, 144, 72, INK, 0); txt("goodreads-analyst.vercel.app", 0, 2, 66, { base: "middle", color: WHITE }); });
+        const w = outC(pr(t, 1.1, 1.4)); c.save(); c.globalAlpha = w; txt("Add your Goodreads or Readwise books", 540, 1212 + (1 - w) * 30, 53); c.restore();
+      }
+
+      // ---- timeline: [start, draw, transition, length] ----
+      const SC = [[0, s1], [3.5, s2, "up", .36], [6, s3, "iris", .24], [8.5, s4, "diag", .22], [10.5, s5, "left", .28], [13, s6, "iris", .26], [16, s7, "down", .26], [18, s8, "up", .24], [19.5, s9, "left", .24], [21, s10, "diag", .26]];
+      function draw(t) {
+        film(t);
+        // small name tag, so early viewers know this is something they can try
+        const k = outB(pr(t, 3.9, 4.2)) * (1 - inC(pr(t, 12.7, 12.95)));
+        if (k > .01) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; at(540, 88 - (1 - k) * 200, 0, 1, 1, () => { rr(-262, -40, 524, 80, 40, WHITE, 7); circ(-214, 0, 25, CORAL, 5); bookIcon(-214, 0, 12, INK, 4); txt("Goodreads Analyzer", -172, 3, 42, { base: "middle", align: "left" }); }); }
+      }
+      function film(t) {
+        c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+        let i = SC.length - 1; while (i > 0 && t < SC[i][0] - SC[i][3] / 2) i--;
+        const [st, fn, kind, d] = SC[i], p = i ? pr(t, st - d / 2, st + d / 2) : 1;
+        if (p >= 1) { c.save(); fn(t - st); c.restore(); return; }
+        const e = ioC(p), prev = SC[i - 1];
+        const A = (x, y) => { c.save(); c.translate(x, y); prev[1](t - prev[0]); c.restore(); }, Bf = (x, y) => { c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, W, H); c.clip(); fn(t - st); c.restore(); };
+        if (kind === "up") { A(0, -H * e); Bf(0, H * (1 - e)); c.fillStyle = INK; c.fillRect(0, H * (1 - e) - 8, W, 16); }
+        else if (kind === "down") { A(0, H * e); Bf(0, -H * (1 - e)); c.fillStyle = INK; c.fillRect(0, H * e - 8, W, 16); }
+        else if (kind === "left") { A(-W * e, 0); Bf(W * (1 - e), 0); c.fillStyle = INK; c.fillRect(W * (1 - e) - 8, 0, 16, H); }
+        else {
+          A(0, 0); c.save(); c.beginPath();
+          if (kind === "iris") c.arc(540, 960, e * 1160, 0, 2 * PI); else { const x = lerp(-900, W + 100, e); c.moveTo(-1000, -20); c.lineTo(x + 800, -20); c.lineTo(x, H + 20); c.lineTo(-1000, H + 20); c.closePath(); }
+          c.save(); c.clip(); fn(t - st); c.restore(); c.restore();
+          c.beginPath(); if (kind === "iris") c.arc(540, 960, e * 1160, 0, 2 * PI); else { const x = lerp(-900, W + 100, e); c.moveTo(x + 800, -20); c.lineTo(x, H + 20); } c.lineWidth = 18; c.strokeStyle = INK; c.stroke();
+        }
+      }
+      let last = 0;
+      const stage = ExplainerStage.create("world-comp", { drift: false });
+      stage.onTick(t => { last = t; draw(t); });
+      stage.finalize();
+      draw(0);
+      Promise.all([document.fonts.load("800 80px Bric"), document.fonts.load("600 80px Bric")]).then(() => draw(last));
+    })();
+    </script>
+  </div>
+</template>
