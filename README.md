@@ -6,7 +6,8 @@ Upload your Goodreads or StoryGraph export, or connect Readwise Books, and get a
 
 🔗 **[Try it live](https://goodreads-analyst.vercel.app)** | No signup required. You can also try the demo library without a Goodreads account.
 
-https://github.com/user-attachments/assets/984bdf59-9099-4eb1-9e01-777616da281e
+
+https://github.com/user-attachments/assets/96892374-efec-4cd8-b7e7-fae6a38ce5dc
 
 ---
 
