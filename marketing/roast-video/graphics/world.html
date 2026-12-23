@@ -341,7 +341,7 @@
         c.fillStyle = CORAL; c.fillRect(0, 0, W, H); rays(540, 1500, 16, t * .15, "#FF8C6E");
         const sh = ring(t, 2, 12, 8) * 18; c.save(); c.translate(0, sh);
         const up = outC(pr(t, -.05, .4)); c.save(); c.translate(0, (1 - up) * 700);
-        flames(t, 1620, 400, SUN, 3, 6); flames(t * 1.15, 1760, 330, "#FFA52E", 11, 7);
+        flames(t, 1660, 330, SUN, 3, 6); flames(t * 1.15, 1760, 330, "#FFA52E", 11, 7);
         for (let i = 0; i < 16; i++) { const p = (t * .5 + rnd(i)) % 1; circ(rnd(i + 30) * W + Math.sin(t * 4 + i) * 20, 1500 - p * 200, (1 - p) * 13, SUN, 4); }
         c.restore();
         const jump = ring(t, 2, 2.2, 4);
@@ -356,7 +356,7 @@
         slam(["Get", "roasted."], 540, 490, 262, t, .1, { step: .18, lh: 220 });
         const q = pr(t, .5, .72), qs = lerp(1.6, 1, outC(q)); c.save(); c.globalAlpha = clamp(q * 3); at(540, 862, -.035, qs, qs, () => { rr(-316, -82, 632, 164, 82, SUN, 10); txt("No signup.", 0, 4, 116, { base: "middle" }); }); c.restore();
         const u = outB(pr(t, .7, .98)), us = u * (1 + .018 * beat(t)); at(540, 1066, 0, us, us, () => { rr(-480, -72, 960, 144, 72, INK, 0); txt("goodreads-analyst.vercel.app", 0, 2, 66, { base: "middle", color: WHITE }); });
-        const w = outC(pr(t, 1.1, 1.4)); c.save(); c.globalAlpha = w; txt("Add your Goodreads or Readwise books", 540, 1212 + (1 - w) * 30, 53); c.restore();
+        const w = outC(pr(t, 1.1, 1.4)); c.save(); c.globalAlpha = w; txt("Add your books from", 540, 1206 + (1 - w) * 30, 53); txt("Goodreads, StoryGraph or Readwise", 540, 1272 + (1 - w) * 30, 53); c.restore();
       }
 
       // ---- timeline: [start, draw, transition, length] ----
