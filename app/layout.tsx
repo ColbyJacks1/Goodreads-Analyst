@@ -21,8 +21,8 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: "Goodreads Analyzer - Discover Your Reading Personality",
-  description: "Upload your Goodreads data and get AI-powered insights about your reading habits, personalized book recommendations, and a humorous roast of your literary choices.",
-  keywords: ["goodreads", "book analysis", "reading statistics", "book recommendations", "AI analysis"],
+  description: "Upload your Goodreads or StoryGraph library and get AI-powered insights about your reading habits, personalized book recommendations, and a humorous roast of your literary choices.",
+  keywords: ["goodreads", "storygraph", "book analysis", "reading statistics", "book recommendations", "AI analysis"],
   authors: [{ name: "Goodreads Analyzer" }],
   openGraph: {
     title: "Goodreads Analyzer",

@@ -20,7 +20,7 @@ export interface Prompt {
 }
 
 export const SYSTEM_INSTRUCTION = [
-  'You analyze a person\'s Goodreads library and write about it for them.',
+  'You analyze a person\'s reading library and write about it for them.',
   'Rules for every answer:',
   '- Address the user directly as "you". Never say "the reader", "this reader" or "they".',
   '- Write plain text. No markdown: no asterisks, no underscores for emphasis, no headings, no bullet symbols. Write book titles as plain text.',
@@ -79,7 +79,7 @@ export function buildRoastPrompt(books: PromptBook[], rewrite: RewritePlan | nul
     '- Think "affectionate teasing between book-loving friends". Playfully sarcastic, not mean-spirited.',
     '- Mock their reading HABITS, not them as a person.',
     '- NEVER insult: intelligence, body image, mental health, trauma, or personal struggles.',
-    '- Keep it about books and the patterns the books reveal: genre obsessions, rating patterns, TBR pile size, reading speed, predictable picks, books they gave up on, books they keep rereading, ratings that fight the Goodreads crowd, and what their own shelf names give away.',
+    '- Keep it about books and the patterns the books reveal: genre obsessions, rating patterns, TBR pile size, reading speed, predictable picks, books they gave up on, books they keep rereading, ratings that fight the crowd, and what their own shelf names give away.',
     '- The roast should reference specific books, authors or patterns from their data.',
     '- Write 3 to 5 roast bullets and 2 to 4 predictions.',
     ...habitsLine(habits, '- The READING HABITS block shows when, where and how fast they read. Use it in exactly one roast bullet and at most one prediction, nowhere else. readerSummary and habitsExposed stay about the books. Never mention the block itself.'),
@@ -173,7 +173,7 @@ export function buildYearPrompt(books: PromptBook[], year: number, habits: Promp
     '',
     'GUIDELINES:',
     '- Be specific: reference actual book titles from this year when making points.',
-    '- Their reviews, their own shelf names, rereads and ratings far from the Goodreads average are the best clues to what each book meant to them.',
+    '- Their reviews, their own shelf names, rereads and ratings far from the average reader\'s are the best clues to what each book meant to them.',
     '- Be insightful: go deeper than obvious observations.',
     '- Be warm but not saccharine: thoughtful reflection, not empty praise.',
     '- Give 3 to 4 key themes that truly stand out.',

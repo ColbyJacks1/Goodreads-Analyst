@@ -1,11 +1,11 @@
 import { readFileSync } from 'fs';
 import path from 'path';
-import { parseGoodreadsCsvString } from '@/lib/csv-parser';
+import { parseLibraryCsvString } from '@/lib/library-csv';
 import type { Book } from '@/lib/types';
 
 export function loadFixtureBooks(): Book[] {
   const csv = readFileSync(path.join(__dirname, 'fixtures', 'goodreads-sample.csv'), 'utf-8');
-  return parseGoodreadsCsvString(csv).books;
+  return parseLibraryCsvString(csv).books;
 }
 
 /** Minimal in-memory localStorage for tests. */

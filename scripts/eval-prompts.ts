@@ -22,7 +22,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseGoodreadsCsvString } from '../lib/csv-parser';
+import { parseLibraryCsvString } from '../lib/library-csv';
 import { DEMO_BOOKS } from '../lib/demo-data';
 import { DEMO_SESSIONS } from '../lib/demo-sessions';
 import { readingHabits, type PromptHabits } from '../lib/ai/habits';
@@ -67,7 +67,7 @@ function loadLibrary(name: Library): Book[] | null {
     ? path.join(ROOT, 'tests/fixtures/goodreads-sample.csv')
     : path.join(ROOT, 'evals/libraries/mine.csv');
   if (!fs.existsSync(file)) return null;
-  return parseGoodreadsCsvString(fs.readFileSync(file, 'utf8')).books;
+  return parseLibraryCsvString(fs.readFileSync(file, 'utf8')).books;
 }
 
 /** Collect the one-line JSON logs that generateJson and grounding print. */

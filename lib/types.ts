@@ -16,10 +16,10 @@ export interface Book {
   originalPublicationYear: number | null;
   dateRead: string | null;
   dateAdded: string | null;
-  /** When the user started the book. Readwise has it, Goodreads exports do not. */
+  /** When the user started the book. Readwise and StoryGraph have it, Goodreads exports do not. */
   dateStarted?: string | null;
   /** Where the library came from. Unset for Goodreads CSV uploads. */
-  source?: 'readwise';
+  source?: 'readwise' | 'storygraph';
   bookshelves?: string | null;
   exclusiveShelf: 'read' | 'to-read' | 'currently-reading' | null;
   /** The user's own shelves from the "Bookshelves" column, such as "favs" or "dnf". Read, to-read and currently-reading are left out. */
@@ -86,7 +86,7 @@ export interface BookStats {
     fastestRead: { title: string; author: string; days: number } | null;
     slowestRead: { title: string; author: string; days: number } | null;
     booksWithPaceData: number;
-    /** True when most pace data runs from a start date (Readwise), not the date added (Goodreads). */
+    /** True when most pace data runs from a start date (Readwise, StoryGraph), not the date added (Goodreads). */
     fromStartDates: boolean;
   };
 }

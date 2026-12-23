@@ -43,12 +43,12 @@ export function ExportGuide({ variant = 'inline', onClose }: ExportGuideProps) {
 
   if (variant === 'modal') {
     return (
-      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label="How to export from Goodreads">
-        <Card className="w-full max-w-lg max-h-[90vh] overflow-auto">
+      <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4" role="dialog" aria-modal="true" aria-label="How to get your CSV">
+        <Card className="w-full max-w-lg max-h-[90vh] overflow-auto text-left">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-xl font-bold flex items-center gap-2">
               <Download className="w-5 h-5" />
-              How to Export from Goodreads
+              How to get your CSV
             </CardTitle>
             {onClose && (
               <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
@@ -57,7 +57,7 @@ export function ExportGuide({ variant = 'inline', onClose }: ExportGuideProps) {
             )}
           </CardHeader>
           <CardContent>
-            <ExportSteps steps={steps} />
+            <GuideSources steps={steps} />
           </CardContent>
         </Card>
       </div>
@@ -69,17 +69,55 @@ export function ExportGuide({ variant = 'inline', onClose }: ExportGuideProps) {
       <CardHeader className="pb-3">
         <CardTitle className="text-lg font-bold flex items-center gap-2">
           <Download className="w-5 h-5" />
-          How to Export from Goodreads
+          How to get your CSV
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <ExportSteps steps={steps} />
+        <GuideSources steps={steps} />
       </CardContent>
     </Card>
   );
 }
 
-function ExportSteps({ steps }: { steps: { number: number; title: string; description: string; link?: string }[] }) {
+type Step = { number: number; title: string; description: string; link?: string };
+
+const STORYGRAPH_EXPORT_URL = 'https://app.thestorygraph.com/user-export';
+
+const STORYGRAPH_STEPS: Step[] = [
+  { number: 1, title: 'Log in to StoryGraph', description: 'Go to app.thestorygraph.com in your browser and sign in' },
+  { number: 2, title: 'Open the export page', description: 'Use the link below, or go to Manage Account and choose "Export StoryGraph Library"', link: STORYGRAPH_EXPORT_URL },
+  { number: 3, title: 'Choose "Generate export"', description: 'It can take a few minutes. StoryGraph emails you when it is ready' },
+  { number: 4, title: 'Download the CSV file', description: 'Refresh the export page and download your file' },
+  { number: 5, title: 'Upload it here', description: 'Come back to this page and pick the file' },
+];
+
+/** The export steps for each site the app can read a file from. */
+function GuideSources({ steps }: { steps: Step[] }) {
+  return (
+    <Tabs defaultValue="goodreads" className="w-full">
+      <TabsList className="mb-4 grid w-full grid-cols-2">
+        <TabsTrigger value="goodreads">Goodreads</TabsTrigger>
+        <TabsTrigger value="storygraph">StoryGraph</TabsTrigger>
+      </TabsList>
+      <TabsContent value="goodreads">
+        <ExportSteps steps={steps} />
+      </TabsContent>
+      <TabsContent value="storygraph" className="space-y-4">
+        <StepList steps={STORYGRAPH_STEPS} />
+        <div className="border-t pt-4">
+          <Button asChild className="w-full gap-2">
+            <a href={STORYGRAPH_EXPORT_URL} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="w-4 h-4" aria-hidden="true" />
+              Go to the StoryGraph export page
+            </a>
+          </Button>
+        </div>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function ExportSteps({ steps }: { steps: Step[] }) {
   const mobileStepsIOS = [
     { number: 1, title: 'Open Goodreads in Safari', description: 'Go to goodreads.com and sign in (use Safari, not the app)' },
     { number: 2, title: 'Go to Export Page', description: 'Navigate to My Books → Import and Export', link: 'https://www.goodreads.com/review/import' },
@@ -151,7 +189,7 @@ function ExportSteps({ steps }: { steps: { number: number; title: string; descri
   );
 }
 
-function StepList({ steps }: { steps: { number: number; title: string; description: string; link?: string }[] }) {
+function StepList({ steps }: { steps: Step[] }) {
   return (
     <div className="space-y-3">
       {steps.map((step) => (

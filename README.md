@@ -2,7 +2,7 @@
 
 **What does your bookshelf say about you?**
 
-Upload your Goodreads export, or connect Readwise Books, and get a roast of your reading, a reader profile, reading stats, and book picks that are new to you.
+Upload your Goodreads or StoryGraph export, or connect Readwise Books, and get a roast of your reading, a reader profile, reading stats, and book picks that are new to you.
 
 🔗 **[Try it live](https://goodreads-analyst.vercel.app)** | No signup required. You can also try the demo library without a Goodreads account.
 
